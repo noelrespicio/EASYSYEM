@@ -708,128 +708,172 @@ monthPicker.addEventListener(
    LOAD MONTHLY ATTENDANCE
 ========================================= */
 
-async function loadAttendance(month) {
 
+async function loadAttendance(month) {
     if (!user || !month || loading) return;
 
     loading = true;
-
     showMessage("Loading attendance...");
 
     try {
-
-        const [year, monthNumber] =
-            month.split("-").map(Number);
+        const [year, monthNumber] = month.split("-").map(Number);
 
         const startDate = `${month}-01`;
-
         const endDate = localDateString(
             new Date(year, monthNumber, 0)
         );
 
-        const {
-            data,
-            error
-        } = await supabase
+        const { data, error } = await supabase
             .from("attendance")
             .select("*")
             .eq("user_id", user.id)
             .gte("attendance_date", startDate)
             .lte("attendance_date", endDate)
-            .order("attendance_date", {
-                ascending: true
-            });
+            .order("attendance_date", { ascending: true });
 
         if (error) throw error;
 
-        if (!data || data.length === 0) {
+        // I-save ang attendance records ayon sa date
+        const attendanceMap = new Map();
 
-            showMessage(
-                "No attendance records found for this month."
+        (data || []).forEach(record => {
+            attendanceMap.set(record.attendance_date, record);
+        });
+
+        // Kunin lahat ng araw sa napiling buwan
+        const daysInMonth = new Date(year, monthNumber, 0).getDate();
+        const allDates = [];
+
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dateString = localDateString(
+                new Date(year, monthNumber - 1, day)
             );
 
+            // Ipakita kung may attendance OR holiday
+            if (
+                attendanceMap.has(dateString) ||
+                PH_HOLIDAYS[dateString]
+            ) {
+                allDates.push(dateString);
+            }
+        }
+
+        if (allDates.length === 0) {
+            showMessage("No attendance records or holidays found for this month.");
             return;
         }
 
-        const firstCutoff = data.filter(
-            item =>
-                getDay(item.attendance_date) <= 15
+        const firstCutoffRecords = (data || []).filter(
+            item => getDay(item.attendance_date) <= 15
         );
 
-        const secondCutoff = data.filter(
-            item =>
-                getDay(item.attendance_date) >= 16
+        const secondCutoffRecords = (data || []).filter(
+            item => getDay(item.attendance_date) >= 16
         );
 
-        const firstEdits = firstCutoff.reduce(
-            (sum, item) =>
-                sum + (Number(item.edit_count) || 0),
+        const firstEdits = firstCutoffRecords.reduce(
+            (sum, item) => sum + (Number(item.edit_count) || 0),
             0
         );
 
-        const secondEdits = secondCutoff.reduce(
-            (sum, item) =>
-                sum + (Number(item.edit_count) || 0),
+        const secondEdits = secondCutoffRecords.reduce(
+            (sum, item) => sum + (Number(item.edit_count) || 0),
             0
+        );
+
+        const firstDates = allDates.filter(
+            date => getDay(date) <= 15
+        );
+
+        const secondDates = allDates.filter(
+            date => getDay(date) >= 16
         );
 
         tbody.replaceChildren();
 
-        if (firstCutoff.length) {
-
+        if (firstDates.length > 0) {
             addCutoffRow(
                 `1st Cutoff (1–15) — Edits used: ${firstEdits}/5`
             );
 
-            firstCutoff.forEach(record => {
+            firstDates.forEach(date => {
+                const record = attendanceMap.get(date);
 
-                addAttendanceRow(
-                    record,
-                    firstEdits,
-                    secondEdits
-                );
-
+                if (record) {
+                    addAttendanceRow(
+                        record,
+                        firstEdits,
+                        secondEdits
+                    );
+                } else {
+                    addHolidayOnlyRow(date);
+                }
             });
         }
 
-        if (secondCutoff.length) {
-
+        if (secondDates.length > 0) {
             addCutoffRow(
                 `2nd Cutoff (16–End) — Edits used: ${secondEdits}/5`
             );
 
-            secondCutoff.forEach(record => {
+            secondDates.forEach(date => {
+                const record = attendanceMap.get(date);
 
-                addAttendanceRow(
-                    record,
-                    firstEdits,
-                    secondEdits
-                );
-
+                if (record) {
+                    addAttendanceRow(
+                        record,
+                        firstEdits,
+                        secondEdits
+                    );
+                } else {
+                    addHolidayOnlyRow(date);
+                }
             });
         }
 
     } catch (error) {
-
-        console.error(
-            "Load attendance error:",
-            error
-        );
+        console.error("Load attendance error:", error);
 
         showMessage(
-            "Failed to load attendance. Check your connection and database settings."
+            "Failed to load attendance: " + error.message
         );
 
     } finally {
-
         loading = false;
-
     }
 }
 
-/* =========================================
-   CUTOFF HEADER
-========================================= */
+function addHolidayOnlyRow(dateString) {
+    const tr = document.createElement("tr");
+
+    // Date
+    const dateCell = document.createElement("td");
+    dateCell.textContent = dateString;
+    tr.appendChild(dateCell);
+
+    // Holiday name and type
+    tr.appendChild(addHolidayCell(tr, dateString));
+
+    // Attendance time columns
+    for (let i = 0; i < 6; i++) {
+        const td = document.createElement("td");
+        td.textContent = "--";
+        tr.appendChild(td);
+    }
+
+    // Map
+    const mapCell = document.createElement("td");
+    mapCell.textContent = "--";
+    tr.appendChild(mapCell);
+
+    // Edit
+    const editCell = document.createElement("td");
+    editCell.textContent = "--";
+    tr.appendChild(editCell);
+
+    tbody.appendChild(tr);
+}
+
 
 function addCutoffRow(label) {
 
