@@ -1,0 +1,608 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Attendance System</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:"Segoe UI",Arial,sans-serif}
+body{min-height:100vh;padding:22px 12px;background:radial-gradient(circle at top left,#3b82f6,transparent 35%),linear-gradient(135deg,#07152e,#163d72);color:#172033}
+.container{max-width:520px;margin:auto;background:white;padding:23px;border-radius:22px;box-shadow:0 20px 55px #0004}
+.logout-row{display:flex;justify-content:flex-end}
+.logout-btn{padding:9px 13px;border:0;border-radius:9px;background:#fff1f2;color:#e11d48;font-weight:700;cursor:pointer}
+h2{text-align:center;font-size:23px;margin:12px 0;color:#14213d}
+.date{text-align:center;color:#64748b;font-size:13px;margin-bottom:15px}
+.clock{padding:22px 8px;text-align:center;background:#eff6ff;border:1px solid #dbeafe;border-radius:16px;color:#2563eb;font-size:clamp(30px,8vw,42px);font-weight:800;font-variant-numeric:tabular-nums}
+.mode-panel{margin:18px 0;padding:16px;border:1px solid #dbeafe;border-radius:16px;background:linear-gradient(135deg,#f8fbff,#eff6ff)}
+.mode-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.mode-copy strong{display:block;font-size:14px;color:#172554;margin-bottom:4px}
+.mode-copy small{display:block;font-size:12px;color:#64748b;line-height:1.5}
+.switch-wrap{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.mode-badge{font-size:11px;font-weight:800;padding:6px 9px;border-radius:20px;background:#dcfce7;color:#166534}
+.mode-badge.manual{background:#ffedd5;color:#9a3412}
+.switch{position:relative;width:50px;height:28px;display:inline-block}
+.switch input{width:0;height:0;opacity:0}
+.switch-slider{position:absolute;inset:0;background:#94a3b8;border-radius:30px;cursor:pointer;transition:.2s}
+.switch-slider:before{content:"";position:absolute;width:20px;height:20px;left:4px;top:4px;background:white;border-radius:50%;transition:.2s}
+.switch input:checked+.switch-slider{background:#2563eb}
+.switch input:checked+.switch-slider:before{transform:translateX(22px)}
+.manual-panel{display:none;margin-top:14px;padding-top:14px;border-top:1px solid #dbeafe}
+.manual-panel.show{display:block}
+.manual-label{display:block;font-size:12px;font-weight:700;margin-bottom:8px;color:#334155}
+.time-selects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.time-selects label{font-size:11px;color:#64748b}
+.time-selects select{width:100%;margin-top:5px;padding:10px 5px;border:1px solid #cbd5e1;border-radius:9px;background:white;font-size:15px;font-weight:700}
+.manual-preview{margin-top:10px;padding:11px;text-align:center;background:white;color:#1d4ed8;border-radius:10px;font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
+.manual-note{margin-top:8px;color:#64748b;font-size:11px;line-height:1.5}
+.usage-guide{margin:18px 0;border:1px solid #dbeafe;border-radius:16px;overflow:hidden;box-shadow:0 7px 20px #1e40af0c}
+.guide-header{padding:16px;background:linear-gradient(135deg,#172554,#2563eb);color:white}
+.guide-kicker{display:block;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#bfdbfe;font-weight:800;margin-bottom:5px}
+.guide-header h3{font-size:17px;margin-bottom:6px}
+.guide-header p{font-size:12px;line-height:1.5;color:#dbeafe}
+.guide-content{padding:12px;display:grid;gap:10px}
+.guide-step{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}
+.guide-number{width:30px;height:30px;flex:0 0 30px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:#dbeafe;color:#1d4ed8;font-weight:800}
+.guide-step.auto .guide-number{background:#dcfce7;color:#166534}
+.guide-step.manual .guide-number{background:#ffedd5;color:#9a3412}
+.guide-step h4{font-size:13px;color:#172554;margin:2px 0 5px}
+.guide-step p{font-size:12px;line-height:1.55;color:#475569}
+.guide-tip{margin:0 12px 12px;padding:11px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;color:#9a3412;font-size:11px;line-height:1.55}
+table{width:100%;border-collapse:separate;border-spacing:0;margin:16px 0;border:1px solid #e2e8f0;border-radius:11px;overflow:hidden}
+th,td{width:33.33%;padding:12px 5px;text-align:center;font-size:12px;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}
+th{background:#f1f5f9;color:#334155}
+td{background:white;color:#475569}
+tr:last-child td{border-bottom:none}
+.buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.buttons button{padding:14px 5px;border:0;border-radius:11px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);color:white;font-size:13px;font-weight:700}
+.buttons button:last-child{grid-column:1/-1;background:linear-gradient(135deg,#f59e0b,#d97706)}
+.cancel{display:none;margin-top:15px;padding:14px;text-align:center;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;color:#9a3412;font-size:13px}
+.cancel button{margin-top:10px;padding:10px 18px;border:0;border-radius:8px;background:#ef4444;color:white;font-weight:700}
+.view-btn{width:100%;margin-top:17px;padding:14px;border:0;border-radius:11px;background:linear-gradient(135deg,#10b981,#047857);color:white;font-size:14px;font-weight:700}
+@media(max-width:370px){.container{padding:15px}.mode-row{align-items:flex-start;flex-direction:column}.switch-wrap{align-self:flex-end}th,td{font-size:11px;padding:10px 3px}}
+
+/* ESY FLOATING ASSISTANT */
+#esy-launcher{position:fixed;right:18px;bottom:18px;z-index:9998;width:62px;height:62px;border:0;border-radius:50%;background:linear-gradient(135deg,#2563eb,#173b8f);color:#fff;box-shadow:0 8px 28px #061b4a55;font-size:25px;font-weight:800;display:flex;align-items:center;justify-content:center}
+#esy-launcher:after{content:"";position:absolute;inset:-5px;border:2px solid #60a5fa;border-radius:50%;opacity:.65;animation:esyPulse 2s infinite}
+@keyframes esyPulse{0%{transform:scale(.9);opacity:.7}100%{transform:scale(1.25);opacity:0}}
+#esy-panel{position:fixed;right:18px;bottom:92px;z-index:9999;width:min(370px,calc(100vw - 24px));height:min(540px,calc(100dvh - 125px));background:#fff;border:1px solid #dbeafe;border-radius:20px;box-shadow:0 18px 55px #07152e55;display:none;overflow:hidden;flex-direction:column}
+#esy-panel.open{display:flex}
+.esy-head{padding:14px 15px;background:linear-gradient(135deg,#172554,#2563eb);color:#fff;display:flex;align-items:center;gap:10px}
+.esy-avatar{width:39px;height:39px;flex:0 0 39px;border-radius:13px;background:#ffffff24;display:grid;place-items:center;font-size:22px}
+.esy-head-copy{flex:1}.esy-head-copy strong{display:block;font-size:15px}.esy-head-copy small{font-size:11px;color:#dbeafe}
+#esy-close{border:0;background:#ffffff20;color:#fff;border-radius:9px;width:32px;height:32px;font-size:20px}
+#esy-messages{flex:1;overflow:auto;padding:14px;background:#f8fafc;display:flex;flex-direction:column;gap:10px}
+.esy-msg{max-width:88%;padding:10px 12px;border-radius:14px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.esy-msg.bot{align-self:flex-start;background:#fff;border:1px solid #e2e8f0;color:#1e293b;border-bottom-left-radius:4px}
+.esy-msg.user{align-self:flex-end;background:#2563eb;color:#fff;border-bottom-right-radius:4px}
+.esy-suggestions{display:flex;gap:7px;overflow-x:auto;padding:9px 11px 0;background:#fff}
+.esy-suggestions button{white-space:nowrap;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;padding:7px 9px;border-radius:20px;font-size:11px}
+.esy-compose{display:flex;gap:8px;padding:11px;border-top:1px solid #e2e8f0;background:#fff}
+#esy-input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:22px;padding:11px 13px;font-size:13px;outline:none}
+#esy-input:focus{border-color:#2563eb}
+#esy-send{width:42px;flex:0 0 42px;border:0;border-radius:50%;background:#2563eb;color:#fff;font-size:17px}
+#esy-send:disabled{opacity:.55}
+.esy-footnote{padding:0 12px 9px;background:#fff;color:#94a3b8;font-size:10px;text-align:center}
+@media(max-width:480px){#esy-launcher{right:14px;bottom:14px;width:58px;height:58px}#esy-panel{right:8px;bottom:82px;width:calc(100vw - 16px);height:min(570px,calc(100dvh - 100px));border-radius:18px}}
+
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <div class="logout-row">
+    <button class="logout-btn" onclick="logout()">Logout</button>
+  </div>
+
+  <h2>📋 Daily Attendance</h2>
+  <div class="date" id="date"></div>
+  <div class="clock" id="clock">00:00:00</div>
+
+  <!-- ATTENDANCE MODE -->
+  <section class="mode-panel">
+    <div class="mode-row">
+      <div class="mode-copy">
+        <strong>Attendance Mode</strong>
+        <small>Choose automatic time or enter a time manually.</small>
+      </div>
+      <div class="switch-wrap">
+        <span id="modeStatus" class="mode-badge">AUTO</span>
+        <label class="switch" aria-label="Toggle manual mode">
+          <input type="checkbox" id="manualModeToggle" onchange="setManualMode(this.checked)">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="manual-panel" id="manualPanel">
+      <span class="manual-label">Select attendance time (24-hour format)</span>
+      <div class="time-selects">
+        <label>Hour
+          <select id="manualHour" onchange="updateManualPreview()"></select>
+        </label>
+        <label>Minute
+          <select id="manualMinute" onchange="updateManualPreview()"></select>
+        </label>
+        <label>Second
+          <select id="manualSecond" onchange="updateManualPreview()"></select>
+        </label>
+      </div>
+      <div class="manual-preview" id="manualPreview">00:00:00</div>
+      <div class="manual-note">
+        The selected time is used for the attendance entry. GPS is still required for Time In and Time Out.
+      </div>
+    </div>
+  </section>
+
+  <!-- ATTENDANCE RECORDS -->
+  <table>
+    <tr><th>IN</th><th>LB OUT</th><th>LB IN</th></tr>
+    <tr>
+      <td id="time_in">--</td>
+      <td id="lbo">--</td>
+      <td id="lbi">--</td>
+    </tr>
+  </table>
+
+  <table>
+    <tr><th>CB OUT</th><th>CB IN</th><th>OUT</th></tr>
+    <tr>
+      <td id="cbo">--</td>
+      <td id="cbi">--</td>
+      <td id="time_out">--</td>
+    </tr>
+  </table>
+
+  <div class="buttons">
+    <button onclick="record('time_in',true)">Time In</button>
+    <button onclick="record('lunch_break_out',false)">LB Out</button>
+    <button onclick="record('lunch_break_in',false)">LB In</button>
+    <button onclick="record('coffee_break_out',false)">CB Out</button>
+    <button onclick="record('coffee_break_in',false)">CB In</button>
+    <button onclick="record('time_out',true)">Time Out</button>
+    <button onclick="location.href='sellout_inventory.html'">📦 Sellout</button>
+  </div>
+
+  <div class="cancel" id="cancelBox">
+    <p>Saving in <strong id="count">5</strong> seconds</p>
+    <button onclick="cancelSave()">Cancel</button>
+  </div>
+
+  <button class="view-btn" onclick="location.href='view_attendance.html'">
+    📊 View Attendance
+  </button>
+</div>
+ <!-- HOW TO USE GUIDE -->
+  <section class="usage-guide">
+    <div class="guide-header">
+      <span class="guide-kicker">Quick guide</span>
+      <h3>How to Use Attendance Mode</h3>
+      <p>Follow these steps before recording your attendance.</p>
+    </div>
+
+    <div class="guide-content">
+      <div class="guide-step auto">
+        <div class="guide-number">1</div>
+        <div>
+          <h4>Automatic Mode — Recommended</h4>
+          <p>Keep the switch <strong>OFF</strong> and check that the label says <strong>AUTO</strong>. Press your desired attendance button. The system uses the current time from your device.</p>
+        </div>
+      </div>
+
+      <div class="guide-step manual">
+        <div class="guide-number">2</div>
+        <div>
+          <h4>Manual Mode — Choose Your Time</h4>
+          <p>Turn the switch <strong>ON</strong> until the label says <strong>MANUAL</strong>. Select the hour, minute, and second. Check the preview, then press the correct attendance button.</p>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-number">3</div>
+        <div>
+          <h4>Confirm or Cancel</h4>
+          <p>A <strong>5-second countdown</strong> appears after pressing a button. Press Cancel if you made a mistake. Otherwise, wait for the system to save the entry.</p>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-number">4</div>
+        <div>
+          <h4>Switch Back to Automatic</h4>
+          <p>Turn the switch <strong>OFF</strong> again. The label returns to <strong>AUTO</strong>, and the system uses the current device time for your next attendance entry.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="guide-tip">
+      <strong>Important:</strong> Manual mode changes the recorded time, not the attendance date. Time In and Time Out still require location permission. Use manual time only when authorized.
+    </div>
+  </section>
+<script>
+const SUPABASE_URL = "https://oaorsmayfosxrfahkxgi.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Vx0EZwKgcNMQNLpmb6RtKw_wpwZ15Bz";
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let user = null;
+let manualMode = false;
+let pendingField = null;
+let pendingTime = null;
+let locationData = {};
+let countdown = null;
+let seconds = 5;
+
+const fieldMap = {
+  time_in: "time_in",
+  lunch_break_out: "lbo",
+  lunch_break_in: "lbi",
+  coffee_break_out: "cbo",
+  coffee_break_in: "cbi",
+  time_out: "time_out"
+};
+
+function getLocalDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+
+function toLocalString(d) {
+  const p = n => String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/* LIVE CLOCK */
+function updateClock() {
+  const now = new Date();
+  document.getElementById("clock").textContent =
+    now.toLocaleTimeString("en-GB",{hour12:false});
+  document.getElementById("date").textContent =
+    now.toLocaleDateString("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+}
+updateClock();
+setInterval(updateClock,1000);
+
+/* AUTHENTICATION */
+async function init() {
+  const {data,error} = await supabaseClient.auth.getSession();
+
+  if (error || !data.session) {
+    location.href = "login.html";
+    return;
+  }
+
+  user = data.session.user;
+
+  if (await ensureToday()) {
+    await loadToday();
+  }
+}
+init();
+
+/* CREATE TODAY'S ROW IF MISSING */
+async function ensureToday() {
+  const today = getLocalDate();
+
+  const {data,error} = await supabaseClient
+    .from("attendance")
+    .select("id")
+    .eq("user_id",user.id)
+    .eq("attendance_date",today)
+    .maybeSingle();
+
+  if (error) {
+    alert("Unable to check attendance: " + error.message);
+    return false;
+  }
+
+  if (data) return true;
+
+  const {error:insertError} = await supabaseClient
+    .from("attendance")
+    .insert({user_id:user.id,attendance_date:today});
+
+  if (insertError) {
+    const {data:existing,error:checkError} = await supabaseClient
+      .from("attendance")
+      .select("id")
+      .eq("user_id",user.id)
+      .eq("attendance_date",today)
+      .maybeSingle();
+
+    if (checkError || !existing) {
+      alert("Unable to create attendance row: " + insertError.message);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/* GPS */
+function getLocation() {
+  return new Promise((resolve,reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Geolocation is not supported by this browser."));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({
+        lat:pos.coords.latitude,
+        lng:pos.coords.longitude
+      }),
+      err => reject(new Error("Unable to get location: " + err.message)),
+      {enableHighAccuracy:true,timeout:15000,maximumAge:0}
+    );
+  });
+}
+
+/* MANUAL TIME MENUS */
+function fillTimeSelect(id,max) {
+  const select = document.getElementById(id);
+
+  for (let i=0;i<=max;i++) {
+    const value = String(i).padStart(2,"0");
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = value;
+    select.appendChild(option);
+  }
+}
+
+function updateManualPreview() {
+  const h = document.getElementById("manualHour").value || "00";
+  const m = document.getElementById("manualMinute").value || "00";
+  const s = document.getElementById("manualSecond").value || "00";
+
+  document.getElementById("manualPreview").textContent = `${h}:${m}:${s}`;
+}
+
+function setManualMode(enabled) {
+  if (countdown) {
+    document.getElementById("manualModeToggle").checked = manualMode;
+    alert("Please finish or cancel the pending attendance before changing modes.");
+    return;
+  }
+
+  manualMode = enabled;
+  document.getElementById("manualPanel").classList.toggle("show",enabled);
+
+  const badge = document.getElementById("modeStatus");
+  badge.textContent = enabled ? "MANUAL" : "AUTO";
+  badge.classList.toggle("manual",enabled);
+
+  if (enabled) {
+    const now = new Date();
+    document.getElementById("manualHour").value = String(now.getHours()).padStart(2,"0");
+    document.getElementById("manualMinute").value = String(now.getMinutes()).padStart(2,"0");
+    document.getElementById("manualSecond").value = String(now.getSeconds()).padStart(2,"0");
+    updateManualPreview();
+  }
+}
+
+function getSelectedManualDateTime() {
+  const now = new Date();
+  now.setHours(Number(document.getElementById("manualHour").value));
+  now.setMinutes(Number(document.getElementById("manualMinute").value));
+  now.setSeconds(Number(document.getElementById("manualSecond").value));
+  now.setMilliseconds(0);
+  return now;
+}
+
+fillTimeSelect("manualHour",23);
+fillTimeSelect("manualMinute",59);
+fillTimeSelect("manualSecond",59);
+updateManualPreview();
+
+/* RECORD ATTENDANCE */
+async function record(field,locationRequired) {
+  if (!user) {
+    alert("Please log in first.");
+    return;
+  }
+
+  if (countdown) {
+    alert("An attendance action is already pending.");
+    return;
+  }
+
+  pendingField = field;
+  pendingTime = manualMode ? getSelectedManualDateTime() : new Date();
+  locationData = {};
+
+  if (locationRequired) {
+    try {
+      locationData = await getLocation();
+    } catch (err) {
+      pendingField = null;
+      pendingTime = null;
+      alert("Location is required for Time In and Time Out.\n" + err.message);
+      return;
+    }
+  }
+
+  startCountdown();
+}
+
+/* FIVE-SECOND CONFIRMATION */
+function startCountdown() {
+  document.getElementById(fieldMap[pendingField]).textContent =
+    pendingTime.toLocaleTimeString("en-GB",{hour12:false});
+
+  seconds = 5;
+  document.getElementById("count").textContent = seconds;
+  document.getElementById("cancelBox").style.display = "block";
+
+  countdown = setInterval(async () => {
+    seconds--;
+    document.getElementById("count").textContent = seconds;
+
+    if (seconds <= 0) {
+      clearInterval(countdown);
+      countdown = null;
+      document.getElementById("cancelBox").style.display = "none";
+      await saveAttendance();
+    }
+  },1000);
+}
+
+/* SAVE TO SUPABASE */
+async function saveAttendance() {
+  if (!pendingField || !pendingTime || !user) return;
+
+  const field = pendingField;
+  const today = getLocalDate();
+
+  const payload = {
+    [field]:toLocalString(pendingTime)
+  };
+
+  if (field === "time_in" || field === "time_out") {
+    payload.latitude = locationData.lat;
+    payload.longitude = locationData.lng;
+  }
+
+  const {data,error} = await supabaseClient
+    .from("attendance")
+    .update(payload)
+    .eq("user_id",user.id)
+    .eq("attendance_date",today)
+    .select("id");
+
+  if (error) {
+    alert("Attendance save failed: " + error.message);
+    clearPending();
+    await loadToday();
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    alert("No attendance row was updated. Check your attendance row and Supabase RLS policies.");
+    clearPending();
+    await loadToday();
+    return;
+  }
+
+  clearPending();
+  await loadToday();
+  alert("Attendance saved successfully!");
+}
+
+function clearPending() {
+  pendingField = null;
+  pendingTime = null;
+  locationData = {};
+}
+
+/* CANCEL */
+function cancelSave() {
+  if (countdown) clearInterval(countdown);
+  countdown = null;
+
+  document.getElementById("cancelBox").style.display = "none";
+  clearPending();
+  loadToday();
+}
+
+/* LOAD TODAY */
+async function loadToday() {
+  if (!user) return;
+
+  const {data,error} = await supabaseClient
+    .from("attendance")
+    .select("*")
+    .eq("user_id",user.id)
+    .eq("attendance_date",getLocalDate())
+    .maybeSingle();
+
+  if (error) {
+    console.error(error);
+    alert("Unable to load attendance: " + error.message);
+    return;
+  }
+
+  if (!data) return;
+
+  for (const field of Object.keys(fieldMap)) {
+    const value = data[field];
+    let display = "--";
+
+    if (value) {
+      const textValue = String(value);
+      display = textValue.includes("T")
+        ? textValue.split("T")[1].substring(0,8)
+        : textValue;
+    }
+
+    document.getElementById(fieldMap[field]).textContent = display;
+  }
+}
+
+/* LOGOUT */
+async function logout() {
+  if (!confirm("Are you sure you want to logout?")) return;
+
+  await supabaseClient.auth.signOut();
+  location.href = "login.html";
+}
+</script>
+
+<!-- ESY AI FLOATING CHAT -->
+<button id="esy-launcher" type="button" aria-label="Open Esy AI">✦</button>
+<section id="esy-panel" aria-label="Esy AI Assistant">
+  <header class="esy-head">
+    <div class="esy-avatar">✦</div>
+    <div class="esy-head-copy"><strong>Esy Assistant</strong><small>Attendance helper · EASYSTEM</small></div>
+    <button id="esy-close" type="button" aria-label="Close">×</button>
+  </header>
+  <div id="esy-messages" aria-live="polite">
+    <div class="esy-msg bot">Hi! Ako si Esy. Maaari mong itanong ang attendance records mo. Halimbawa: “Anong oras ako nag-time in noong November 1, 2026?”</div>
+  </div>
+  <div class="esy-suggestions">
+    <button type="button" data-q="Anong oras ako nag-time in noong November 1, 2026?">Time In Nov 1</button>
+    <button type="button" data-q="Anong oras ako nag-time out kahapon?">Time Out kahapon</button>
+    <button type="button" data-q="Ipakita ang attendance ko noong November 1, 2026">Attendance record</button>
+  </div>
+  <form class="esy-compose" id="esy-form">
+    <input id="esy-input" type="text" placeholder="Magtanong kay Esy..." autocomplete="off" maxlength="500" required>
+    <button id="esy-send" type="submit" aria-label="Send">➤</button>
+  </form>
+  <div class="esy-footnote">Personal attendance only · Based on saved records</div>
+</section>
+<script>
+(() => {
+  const launcher=document.getElementById('esy-launcher');
+  const panel=document.getElementById('esy-panel');
+  const close=document.getElementById('esy-close');
+  const form=document.getElementById('esy-form');
+  const input=document.getElementById('esy-input');
+  const messages=document.getElementById('esy-messages');
+  const send=document.getElementById('esy-send');
+  const addMessage=(text,who='bot')=>{const el=document.createElement('div');el.className='esy-msg '+who;el.textContent=text;messages.appendChild(el);messages.scrollTop=messages.scrollHeight;};
+  const open=()=>{panel.classList.add('open');launcher.style.display='none';setTimeout(()=>input.focus(),80);};
+  const shut=()=>{panel.classList.remove('open');launcher.style.display='flex';};
+  launcher.addEventListener('click',open);close.addEventListener('click',shut);
+  document.querySelectorAll('.esy-suggestions button').forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.q;form.requestSubmit();}));
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();const question=input.value.trim();if(!question)return;
+    addMessage(question,'user');input.value='';send.disabled=true;send.textContent='…';
+    const pending=document.createElement('div');pending.className='esy-msg bot';pending.textContent='Sandali, tinitingnan ko ang attendance record mo…';messages.appendChild(pending);messages.scrollTop=messages.scrollHeight;
+    try{
+      const {data,error}=await supabaseClient.auth.getSession();
+      const token=data?.session?.access_token;
+      if(error||!token)throw new Error('Nag-expire ang session mo. Mag-login ulit para magamit si Esy.');
+      const response=await fetch('/api/esy',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({question})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||'Hindi makuha ang attendance record.');
+      pending.textContent=result.answer||'Wala akong nakuhang sagot.';
+    }catch(err){pending.textContent='Pasensya na, Esy: '+(err.message||'May problem sa connection.');}
+    finally{send.disabled=false;send.textContent='➤';messages.scrollTop=messages.scrollHeight;}
+  });
+})();
+</script>
+
+</body>
+</html>
