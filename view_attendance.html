@@ -936,7 +936,23 @@ function addHolidayOnlyRow(dateString) {
     tbody.appendChild(tr);
 }
 
+function setTableSize(mode) {
+    const tableContainer = document.querySelector('.table-container');
 
+    if (!tableContainer) return;
+
+    tableContainer.classList.remove('stretched', 'compressed');
+    tableContainer.classList.add(
+        mode === 'stretch' ? 'stretched' : 'compressed'
+    );
+
+    localStorage.setItem('attendanceTableSize', mode);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const savedSize = localStorage.getItem('attendanceTableSize') || 'stretch';
+    setTableSize(savedSize);
+});
 function addCutoffRow(label) {
 
     const tr = document.createElement("tr");
@@ -1479,23 +1495,7 @@ async function saveEdit(id) {
 initialize();
 
 
-    function setTableSize(mode) {
-    const tableContainer = document.querySelector('.table-container');
-
-    if (!tableContainer) return;
-
-    tableContainer.classList.remove('stretched', 'compressed');
-    tableContainer.classList.add(
-        mode === 'stretch' ? 'stretched' : 'compressed'
-    );
-
-    localStorage.setItem('attendanceTableSize', mode);
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    const savedSize = localStorage.getItem('attendanceTableSize') || 'stretch';
-    setTableSize(savedSize);
-});
+    
 </script>
 
 </body>
