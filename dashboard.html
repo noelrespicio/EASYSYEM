@@ -63,6 +63,31 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .cancel button{margin-top:10px;padding:10px 18px;border:0;border-radius:8px;background:#ef4444;color:white;font-weight:700}
 .view-btn{width:100%;margin-top:17px;padding:14px;border:0;border-radius:11px;background:linear-gradient(135deg,#10b981,#047857);color:white;font-size:14px;font-weight:700}
 @media(max-width:370px){.container{padding:15px}.mode-row{align-items:flex-start;flex-direction:column}.switch-wrap{align-self:flex-end}th,td{font-size:11px;padding:10px 3px}}
+
+/* ESY FLOATING ASSISTANT */
+#esy-launcher{position:fixed;right:18px;bottom:18px;z-index:9998;width:62px;height:62px;border:0;border-radius:50%;background:linear-gradient(135deg,#2563eb,#173b8f);color:#fff;box-shadow:0 8px 28px #061b4a55;font-size:25px;font-weight:800;display:flex;align-items:center;justify-content:center}
+#esy-launcher:after{content:"";position:absolute;inset:-5px;border:2px solid #60a5fa;border-radius:50%;opacity:.65;animation:esyPulse 2s infinite}
+@keyframes esyPulse{0%{transform:scale(.9);opacity:.7}100%{transform:scale(1.25);opacity:0}}
+#esy-panel{position:fixed;right:18px;bottom:92px;z-index:9999;width:min(370px,calc(100vw - 24px));height:min(540px,calc(100dvh - 125px));background:#fff;border:1px solid #dbeafe;border-radius:20px;box-shadow:0 18px 55px #07152e55;display:none;overflow:hidden;flex-direction:column}
+#esy-panel.open{display:flex}
+.esy-head{padding:14px 15px;background:linear-gradient(135deg,#172554,#2563eb);color:#fff;display:flex;align-items:center;gap:10px}
+.esy-avatar{width:39px;height:39px;flex:0 0 39px;border-radius:13px;background:#ffffff24;display:grid;place-items:center;font-size:22px}
+.esy-head-copy{flex:1}.esy-head-copy strong{display:block;font-size:15px}.esy-head-copy small{font-size:11px;color:#dbeafe}
+#esy-close{border:0;background:#ffffff20;color:#fff;border-radius:9px;width:32px;height:32px;font-size:20px}
+#esy-messages{flex:1;overflow:auto;padding:14px;background:#f8fafc;display:flex;flex-direction:column;gap:10px}
+.esy-msg{max-width:88%;padding:10px 12px;border-radius:14px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.esy-msg.bot{align-self:flex-start;background:#fff;border:1px solid #e2e8f0;color:#1e293b;border-bottom-left-radius:4px}
+.esy-msg.user{align-self:flex-end;background:#2563eb;color:#fff;border-bottom-right-radius:4px}
+.esy-suggestions{display:flex;gap:7px;overflow-x:auto;padding:9px 11px 0;background:#fff}
+.esy-suggestions button{white-space:nowrap;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;padding:7px 9px;border-radius:20px;font-size:11px}
+.esy-compose{display:flex;gap:8px;padding:11px;border-top:1px solid #e2e8f0;background:#fff}
+#esy-input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:22px;padding:11px 13px;font-size:13px;outline:none}
+#esy-input:focus{border-color:#2563eb}
+#esy-send{width:42px;flex:0 0 42px;border:0;border-radius:50%;background:#2563eb;color:#fff;font-size:17px}
+#esy-send:disabled{opacity:.55}
+.esy-footnote{padding:0 12px 9px;background:#fff;color:#94a3b8;font-size:10px;text-align:center}
+@media(max-width:480px){#esy-launcher{right:14px;bottom:14px;width:58px;height:58px}#esy-panel{right:8px;bottom:82px;width:calc(100vw - 16px);height:min(570px,calc(100dvh - 100px));border-radius:18px}}
+
 </style>
 </head>
 
@@ -525,5 +550,59 @@ async function logout() {
   location.href = "login.html";
 }
 </script>
+
+<!-- ESY AI FLOATING CHAT -->
+<button id="esy-launcher" type="button" aria-label="Open Esy AI">✦</button>
+<section id="esy-panel" aria-label="Esy AI Assistant">
+  <header class="esy-head">
+    <div class="esy-avatar">✦</div>
+    <div class="esy-head-copy"><strong>Esy Assistant</strong><small>Attendance helper · EASYSTEM</small></div>
+    <button id="esy-close" type="button" aria-label="Close">×</button>
+  </header>
+  <div id="esy-messages" aria-live="polite">
+    <div class="esy-msg bot">Hi! Ako si Esy. Maaari mong itanong ang attendance records mo. Halimbawa: “Anong oras ako nag-time in noong November 1, 2026?”</div>
+  </div>
+  <div class="esy-suggestions">
+    <button type="button" data-q="Anong oras ako nag-time in noong November 1, 2026?">Time In Nov 1</button>
+    <button type="button" data-q="Anong oras ako nag-time out kahapon?">Time Out kahapon</button>
+    <button type="button" data-q="Ipakita ang attendance ko noong November 1, 2026">Attendance record</button>
+  </div>
+  <form class="esy-compose" id="esy-form">
+    <input id="esy-input" type="text" placeholder="Magtanong kay Esy..." autocomplete="off" maxlength="500" required>
+    <button id="esy-send" type="submit" aria-label="Send">➤</button>
+  </form>
+  <div class="esy-footnote">Personal attendance only · Based on saved records</div>
+</section>
+<script>
+(() => {
+  const launcher=document.getElementById('esy-launcher');
+  const panel=document.getElementById('esy-panel');
+  const close=document.getElementById('esy-close');
+  const form=document.getElementById('esy-form');
+  const input=document.getElementById('esy-input');
+  const messages=document.getElementById('esy-messages');
+  const send=document.getElementById('esy-send');
+  const addMessage=(text,who='bot')=>{const el=document.createElement('div');el.className='esy-msg '+who;el.textContent=text;messages.appendChild(el);messages.scrollTop=messages.scrollHeight;};
+  const open=()=>{panel.classList.add('open');launcher.style.display='none';setTimeout(()=>input.focus(),80);};
+  const shut=()=>{panel.classList.remove('open');launcher.style.display='flex';};
+  launcher.addEventListener('click',open);close.addEventListener('click',shut);
+  document.querySelectorAll('.esy-suggestions button').forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.q;form.requestSubmit();}));
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();const question=input.value.trim();if(!question)return;
+    addMessage(question,'user');input.value='';send.disabled=true;send.textContent='…';
+    const pending=document.createElement('div');pending.className='esy-msg bot';pending.textContent='Sandali, tinitingnan ko ang attendance record mo…';messages.appendChild(pending);messages.scrollTop=messages.scrollHeight;
+    try{
+      const {data,error}=await supabaseClient.auth.getSession();
+      const token=data?.session?.access_token;
+      if(error||!token)throw new Error('Nag-expire ang session mo. Mag-login ulit para magamit si Esy.');
+      const response=await fetch('/api/esy',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({question})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||'Hindi makuha ang attendance record.');
+      pending.textContent=result.answer||'Wala akong nakuhang sagot.';
+    }catch(err){pending.textContent='Pasensya na, Esy: '+(err.message||'May problem sa connection.');}
+    finally{send.disabled=false;send.textContent='➤';messages.scrollTop=messages.scrollHeight;}
+  });
+})();
+</script>
+
 </body>
 </html>
