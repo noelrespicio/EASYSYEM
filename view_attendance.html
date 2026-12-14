@@ -25,16 +25,19 @@
     font-family:Inter,'Segoe UI',Arial,sans-serif;
 }
 
+
 body {
-    min-height:100vh;
-    padding:35px 24px;
-    color:var(--text);
+    min-height: 100vh;
+    width: 100%;
+    padding: 25px 15px;
+    color: var(--text);
     background:
         radial-gradient(ellipse at 10% 0%,rgba(59,130,246,.38),transparent 38%),
         radial-gradient(ellipse at 100% 100%,rgba(14,165,233,.20),transparent 35%),
         linear-gradient(135deg,#061126 0%,#102b52 50%,#173f70 100%);
-    background-attachment:fixed;
+    background-attachment: fixed;
 }
+
 
 h2 {
     margin:5px auto 30px;
@@ -136,26 +139,28 @@ button.save-btn {
     background:linear-gradient(135deg,#10b981,#047857);
 }
 
+
 .table-container {
-    width:100%;
-    max-width:1450px;
-    margin:0 auto;
-    overflow:auto;
-    background:white;
-    border:1px solid rgba(255,255,255,.7);
-    border-radius:20px;
-    box-shadow:var(--shadow);
-    scrollbar-width:thin;
-    scrollbar-color:#93b4f8 #f1f5f9;
+    width: 100%;
+    max-width: none;
+    margin: 0 auto;
+    overflow-x: auto;
+    background: white;
+    border: 1px solid rgba(255,255,255,.7);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    scrollbar-width: thin;
 }
 
 table {
-    width:100%;
-    min-width:1050px;
-    border-collapse:separate;
-    border-spacing:0;
-    background:white;
+    width: 100%;
+    min-width: 1250px;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: white;
+    table-layout: auto;
 }
+
 
 thead th {
     position:sticky;
