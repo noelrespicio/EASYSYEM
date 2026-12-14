@@ -311,59 +311,6 @@ td input[type="time"]:focus {
     }
 }
 
-
-
-
-    .table-controls {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    margin: 12px auto;
-    max-width: 1450px;
-}
-
-.table-controls button {
-    border: none;
-    padding: 10px 18px;
-    border-radius: 8px;
-    background: #2563eb;
-    color: white;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.table-controls button:hover {
-    background: #1d4ed8;
-}
-
-.table-container {
-    width: 100%;
-    max-width: 1450px;
-    margin: auto;
-    overflow-x: auto;
-}
-
-.table-container.stretched table {
-    width: 100%;
-    min-width: 1250px;
-}
-
-.table-container.compressed table {
-    width: 100%;
-    min-width: 850px;
-}
-
-.table-container.compressed th,
-.table-container.compressed td {
-    padding: 6px 5px;
-    font-size: 11px;
-}
-
-.table-container.stretched th,
-.table-container.stretched td {
-    padding: 12px 10px;
-    font-size: 13px;
-}
 </style>
 </head>
 
@@ -371,8 +318,6 @@ td input[type="time"]:focus {
 
 <h2>📊 My Attendance</h2>
 <div class="table-controls">
-    <button onclick="setTableSize('stretch')">↔ Stretch</button>
-    <button onclick="setTableSize('compress')">↔ Compress</button>
 </div>
 <p class="page-subtitle">
     View your attendance records, check your cutoff edits, and update recorded times.
@@ -936,38 +881,7 @@ function addHolidayOnlyRow(dateString) {
     tbody.appendChild(tr);
 }
 
-function setTableSize(mode) {
-    const tableContainer = document.querySelector('.table-container');
 
-    if (!tableContainer) return;
-
-    tableContainer.classList.remove('stretched', 'compressed');
-    tableContainer.classList.add(
-        mode === 'stretch' ? 'stretched' : 'compressed'
-    );
-
-    localStorage.setItem('attendanceTableSize', mode);
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    const savedSize = localStorage.getItem('attendanceTableSize') || 'stretch';
-    setTableSize(savedSize);
-});
-function addCutoffRow(label) {
-
-    const tr = document.createElement("tr");
-
-    tr.className = "cutoff";
-
-    const td = document.createElement("td");
-
-    td.colSpan = 10;
-    td.textContent = label;
-
-    tr.appendChild(td);
-
-    tbody.appendChild(tr);
-}
 
 /* =========================================
    BUILD ATTENDANCE ROW
