@@ -719,6 +719,51 @@ footer {
     font-size: 23px;
   }
 }
+  
+/* FORCE SHOW APK BUTTON */
+.topbar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    width: 100%;
+}
+
+.top-actions {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 12px !important;
+    flex-wrap: wrap !important;
+}
+
+.apk-button {
+    display: inline-flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: relative !important;
+    z-index: 9999 !important;
+    color: white !important;
+    background: #16a34a !important;
+    padding: 13px 20px !important;
+    border-radius: 10px !important;
+    text-decoration: none !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    white-space: nowrap !important;
+    cursor: pointer !important;
+}
+
+@media (max-width: 540px) {
+    .top-actions {
+        width: 100% !important;
+        justify-content: space-between !important;
+        margin-top: 12px !important;
+    }
+}
+
 </style>
 </head>
 
