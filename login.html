@@ -419,6 +419,29 @@ main.content {
   line-height: 1.75;
 }
 
+  .top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.apk-button {
+  color: white;
+  text-decoration: none;
+  background: linear-gradient(135deg, #22c55e, #15803d);
+  padding: 11px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 5px 15px #0003;
+  transition: .2s;
+}
+
+.apk-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px #0004;
+}
 /* EMPLOYEE BENEFITS */
 
 .benefit-panel {
@@ -708,7 +731,16 @@ footer {
       <span>EMPLOYEE ATTENDANCE SYSTEM</span>
     </div>
 
-    <a class="top-link" href="#about">Explore the System ↓</a>
+    <div class="top-actions">
+  <a class="top-link" href="#about">Explore the System ↓</a>
+
+  <a class="apk-button"
+     href="ILAGAY_ANG_APK_LINK_DITO"
+     target="_blank"
+     rel="noopener noreferrer">
+    📥 GET APK
+  </a>
+</div>
   </nav>
 
   <div class="hero-content">
