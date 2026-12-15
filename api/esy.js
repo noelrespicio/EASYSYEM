@@ -1,21 +1,11 @@
 
-// ============================================================
-// EASYSTEM - ESY AI ATTENDANCE ASSISTANT
+// ======================================================
+// EASYSTEM - ESY ATTENDANCE ASSISTANT
 // Vercel Serverless Function
-//
-// Features:
-// 1. Natural AI conversations using OpenAI Responses API
-// 2. English, Filipino and Taglish
-// 3. Conversation history
-// 4. Exact-year attendance lookup
-// 5. Time In / Time Out / Break records
-// 6. Time In GPS location and reverse geocoding
-// 7. Supabase employee session authentication
-// 8. Employee-only attendance access through RLS
-//
-// SECURITY:
-// Never use the Supabase service-role key here.
-// ============================================================
+// Supabase Auth + Attendance + GPS Location
+// Uses logged-in employee's own Supabase session.
+// NEVER uses service-role key.
+// ======================================================
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL ||
@@ -25,15 +15,11 @@ const SUPABASE_ANON_KEY =
   process.env.SUPABASE_ANON_KEY ||
   "sb_publishable_Vx0EZwKgcNMQNLpmb6RtKw_wpwZ15Bz";
 
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
-const OPENAI_MODEL =
-  process.env.OPENAI_MODEL || "gpt-6.3-astra";
-
 const TIME_ZONE = "Asia/Manila";
 
-// ============================================================
-// ATTENDANCE FIELDS
-// ============================================================
+// ======================================================
+// MONTHS
+// ======================================================
 
 const MONTHS = {
   january: 1, jan: 1,
@@ -50,16 +36,9 @@ const MONTHS = {
   december: 12, dec: 12
 };
 
-const LABELS = {
-  time_in: "Time In",
-  time_out: "Time Out",
-  lunch_break_out: "Lunch Break Out",
-  lunch_break_in: "Lunch Break In",
-  coffee_break_out: "Coffee Break Out",
-  coffee_break_in: "Coffee Break In"
-};
-
-const ORDER = Object.keys(LABELS);
+// ======================================================
+// ATTENDANCE FIELD DETECTION
+// ======================================================
 
 const FIELDS = {
   time_in: [
@@ -71,6 +50,7 @@ const FIELDS = {
     "nag time-in", "oras ng pasok",
     "oras ng pagpasok", "oras pumasok",
     "pumasok", "pasok", "pagpasok",
+    "anong oras ako dumating",
     "what time did i arrive",
     "what time did i start",
     "when did i start work",
@@ -95,52 +75,69 @@ const FIELDS = {
 
   lunch_break_out: [
     "lunch_break_out", "lunch break out",
-    "lunch out", "lb out", "lb-out", "lbo",
-    "start lunch", "started lunch",
+    "lunch out", "lb out", "lb-out",
+    "lbo", "start lunch", "started lunch",
     "lunch break started", "go to lunch",
     "went to lunch", "oras ng lunch out",
     "oras ng lb out", "nag-lb out",
     "nag lb out", "nag-lunch out",
+    "anong oras ako nag-lunch",
     "what time did i go to lunch",
-    "when did i start lunch"
+    "when did i start lunch",
+    "when was my lunch out"
   ],
 
   lunch_break_in: [
     "lunch_break_in", "lunch break in",
-    "lunch in", "lb in", "lb-in", "lbi",
-    "return from lunch", "returned from lunch",
-    "back from lunch", "balik galing lunch",
-    "bumalik sa lunch", "oras ng lb in",
-    "nag-lb in", "nag lb in", "nag-lunch in",
+    "lunch in", "lb in", "lb-in",
+    "lbi", "return from lunch",
+    "returned from lunch", "back from lunch",
+    "balik galing lunch", "bumalik sa lunch",
+    "oras ng lb in", "nag-lb in",
+    "nag lb in", "nag-lunch in",
+    "anong oras ako bumalik galing lunch",
     "what time did i return from lunch",
     "when did i come back from lunch"
   ],
 
   coffee_break_out: [
     "coffee_break_out", "coffee break out",
-    "coffee out", "cb out", "cb-out", "cbo",
-    "start coffee break", "started coffee break",
-    "coffee break started", "oras ng cb out",
-    "nag-cb out", "nag cb out",
-    "nag-coffee break",
-    "what time did i start my coffee break"
+    "coffee out", "cb out", "cb-out",
+    "cbo", "start coffee break",
+    "started coffee break", "coffee break started",
+    "oras ng cb out", "nag-cb out",
+    "nag cb out", "nag-coffee break",
+    "what time did i start my coffee break",
+    "when did i go on coffee break"
   ],
 
   coffee_break_in: [
     "coffee_break_in", "coffee break in",
-    "coffee in", "cb in", "cb-in", "cbi",
-    "return from coffee break",
+    "coffee in", "cb in", "cb-in",
+    "cbi", "return from coffee break",
     "back from coffee break",
     "balik galing coffee break",
     "oras ng cb in", "nag-cb in",
     "nag cb in", "bumalik galing kape",
-    "what time did i return from coffee break"
+    "what time did i return from coffee break",
+    "when did i come back from coffee break"
   ]
 };
 
-// ============================================================
+const LABELS = {
+  time_in: "Time In",
+  time_out: "Time Out",
+  lunch_break_out: "Lunch Break Out",
+  lunch_break_in: "Lunch Break In",
+  coffee_break_out: "Coffee Break Out",
+  coffee_break_in: "Coffee Break In"
+};
+
+const ORDER = Object.keys(LABELS);
+
+// ======================================================
 // DATE HELPERS
-// ============================================================
+// ======================================================
 
 function getManilaToday() {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -166,11 +163,21 @@ function dateToISO(date) {
 
 function addDays(isoDate, amount) {
   const d = new Date(`${isoDate}T12:00:00Z`);
+
   d.setUTCDate(d.getUTCDate() + amount);
+
   return dateToISO(d);
 }
 
 function validDate(year, month, day) {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day)
+  ) {
+    return null;
+  }
+
   const d = new Date(Date.UTC(year, month - 1, day));
 
   if (
@@ -184,102 +191,140 @@ function validDate(year, month, day) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+// ======================================================
+// SMART DATE PARSER
+// Explicit year always takes priority.
+// ======================================================
+
 function parseDate(question) {
   const q = question.toLowerCase();
   const today = getManilaToday();
 
-  if (/\b(today|tonight|ngayon|ngayong araw)\b/.test(q)) {
-    return today;
-  }
+  let m;
 
-  if (/\b(yesterday|kahapon|nakaraang araw)\b/.test(q)) {
-    return addDays(today, -1);
-  }
+  // 1. ISO DATE: 2025-11-01
 
-  if (/\b(day before yesterday|two days ago|dalawang araw na ang nakalipas)\b/.test(q)) {
-    return addDays(today, -2);
-  }
-
-  if (/\b(tomorrow|bukas)\b/.test(q)) {
-    return addDays(today, 1);
-  }
-
-  // YYYY-MM-DD
-  let m = q.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+  m = q.match(
+    /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/
+  );
 
   if (m) {
     return validDate(+m[1], +m[2], +m[3]);
   }
 
-  // MM/DD/YYYY
-  m = q.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  // 2. NUMERIC DATE: 11/01/2025
+
+  m = q.match(
+    /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/
+  );
 
   if (m) {
     return validDate(+m[3], +m[1], +m[2]);
   }
 
-  // November 1, 2025 / Nov 1, 2025 / November 1
+  // 3. November 1, 2025 / November 1
+
   m = q.match(
     /\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b/
   );
 
   if (m) {
     const month = MONTHS[m[1]];
-    const day = Number(m[2]);
+    const day = +m[2];
 
     let year = m[3]
-      ? Number(m[3])
-      : Number(today.slice(0, 4));
+      ? +m[3]
+      : +today.slice(0, 4);
 
-    if (!m[3] && month > Number(today.slice(5, 7))) {
+    if (
+      !m[3] &&
+      month > +today.slice(5, 7)
+    ) {
       year--;
     }
 
     return validDate(year, month, day);
   }
 
-  // 1 November 2025 / 1 Nov
+  // 4. 1 November 2025 / 1 November
+
   m = q.match(
     /\b(\d{1,2})(?:st|nd|rd|th)?\s+(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)(?:\s+(\d{4}))?\b/
   );
 
   if (m) {
-    const day = Number(m[1]);
+    const day = +m[1];
     const month = MONTHS[m[2]];
 
     let year = m[3]
-      ? Number(m[3])
-      : Number(today.slice(0, 4));
+      ? +m[3]
+      : +today.slice(0, 4);
 
-    if (!m[3] && month > Number(today.slice(5, 7))) {
+    if (
+      !m[3] &&
+      month > +today.slice(5, 7)
+    ) {
       year--;
     }
 
     return validDate(year, month, day);
   }
 
-  // Weekdays
+  // 5. RELATIVE DATES
+
+  if (
+    /\b(day before yesterday|two days ago|dalawang araw na ang nakalipas)\b/.test(q)
+  ) {
+    return addDays(today, -2);
+  }
+
+  if (
+    /\b(yesterday|kahapon|nakaraang araw)\b/.test(q)
+  ) {
+    return addDays(today, -1);
+  }
+
+  if (
+    /\b(today|tonight|ngayon|ngayong araw|today ko)\b/.test(q)
+  ) {
+    return today;
+  }
+
+  if (
+    /\b(tomorrow|bukas)\b/.test(q)
+  ) {
+    return addDays(today, 1);
+  }
+
+  // 6. LAST WEEKDAY
+
   const weekdays = {
     sunday: 0, sun: 0, linggo: 0,
     monday: 1, mon: 1, lunes: 1,
     tuesday: 2, tue: 2, tues: 2, martes: 2,
     wednesday: 3, wed: 3, miyerkules: 3,
-    thursday: 4, thu: 4, thur: 4, huwebes: 4,
+    thursday: 4, thu: 4, thur: 4, thurs: 4, huwebes: 4,
     friday: 5, fri: 5, biyernes: 5,
     saturday: 6, sat: 6, sabado: 6
   };
 
   const dayMatch = q.match(
-    /\b(last|previous|nakaraang|noong nakaraang)\s+(sunday|sun|linggo|monday|mon|lunes|tuesday|tue|martes|wednesday|wed|miyerkules|thursday|thu|huwebes|friday|fri|biyernes|saturday|sat|sabado)\b/
+    /\b(last|previous|nakaraang|noong nakaraang|noong)\s+(sunday|sun|linggo|monday|mon|lunes|tuesday|tue|martes|wednesday|wed|miyerkules|thursday|thu|huwebes|friday|fri|biyernes|saturday|sat|sabado)\b/
   );
 
   if (dayMatch) {
     const target = weekdays[dayMatch[2]];
-    const current = new Date(`${today}T12:00:00Z`).getUTCDay();
 
-    let difference = (current - target + 7) % 7;
+    const current = new Date(
+      `${today}T12:00:00Z`
+    ).getUTCDay();
 
-    if (difference === 0) difference = 7;
+    let difference =
+      (current - target + 7) % 7;
+
+    if (difference === 0) {
+      difference = 7;
+    }
 
     return addDays(today, -difference);
   }
@@ -287,32 +332,36 @@ function parseDate(question) {
   return null;
 }
 
-// ============================================================
-// FIELD DETECTION
-// ============================================================
+// ======================================================
+// QUESTION DETECTION
+// ======================================================
 
 function findField(question) {
   const q = question.toLowerCase();
 
-  // Location must be checked before general time-in matching.
+  // LOCATION QUESTIONS FIRST
+
   if (
-    /\b(location|place|address|gps|coordinates|map)\b/.test(q) &&
-    /\b(time[\s-]*in|clock[\s-]*in|pumasok|pagpasok|attendance|record|location)\b/.test(q)
+    /\b(where|location|address|saan|nasaan|lugar)\b/.test(q) &&
+    /\b(time in|clock in|check in|pumasok|pagpasok|attendance|nag-time in|time-in)\b/.test(q)
   ) {
     return "time_in_location";
   }
 
-  if (
-    /\b(saan|nasaan|where)\b/.test(q) &&
-    /\b(time[\s-]*in|clock[\s-]*in|pumasok|pagpasok)\b/.test(q)
-  ) {
-    return "time_in_location";
-  }
+  // Specific attendance fields
 
   const entries = Object.entries(FIELDS).sort(
-    (a, b) =>
-      Math.max(...b[1].map(x => x.length)) -
-      Math.max(...a[1].map(x => x.length))
+    (a, b) => {
+      const maxA = Math.max(
+        ...a[1].map(x => x.length)
+      );
+
+      const maxB = Math.max(
+        ...b[1].map(x => x.length)
+      );
+
+      return maxB - maxA;
+    }
   );
 
   for (const [field, terms] of entries) {
@@ -321,32 +370,52 @@ function findField(question) {
     }
   }
 
-  if (/\b(lunch|tanghalian|pananghalian)\b/.test(q)) {
-    if (/\b(return|balik|bumalik|in)\b/.test(q)) {
+  // General lunch question
+
+  if (
+    /\b(lunch|tanghalian|pananghalian)\b/.test(q)
+  ) {
+    if (
+      /\b(return|balik|bumalik|in)\b/.test(q)
+    ) {
       return "lunch_break_in";
     }
 
-    if (/\b(out|start|simula|alis)\b/.test(q)) {
+    if (
+      /\b(out|start|simula|alis)\b/.test(q)
+    ) {
       return "lunch_break_out";
     }
 
     return "lunch";
   }
 
-  if (/\b(coffee break|coffee|kape)\b/.test(q)) {
-    if (/\b(return|balik|bumalik|in)\b/.test(q)) {
+  // General coffee question
+
+  if (
+    /\b(coffee break|coffee|kape)\b/.test(q)
+  ) {
+    if (
+      /\b(return|balik|bumalik|in)\b/.test(q)
+    ) {
       return "coffee_break_in";
     }
 
-    if (/\b(out|start|simula|alis)\b/.test(q)) {
+    if (
+      /\b(out|start|simula|alis)\b/.test(q)
+    ) {
       return "coffee_break_out";
     }
 
     return "coffee";
   }
 
+  // Full attendance
+
   if (
-    /\b(attendance|records|record|dtr|timesheet|time records|complete|all my times|buong attendance|lahat ng oras|lahat ng record|buong record|kumpleto)\b/.test(q)
+    /\b(attendance|records|record|dtr|timesheet|time records)\b/.test(q) ||
+    /\b(complete|all my times|buong attendance|lahat ng oras|lahat ng record|buong record|kumpleto)\b/.test(q) ||
+    /\b(show|display|view|check|tingnan|pakita|ipakita)\b/.test(q)
   ) {
     return "all";
   }
@@ -354,49 +423,55 @@ function findField(question) {
   return null;
 }
 
-// ============================================================
-// ATTENDANCE INTENT DETECTION
-// ============================================================
-
-function isAttendanceQuestion(question) {
-  const q = question.toLowerCase();
-
-  return Boolean(findField(q)) ||
-    /\b(attendance|timesheet|dtr|my records|work hours|time records|show my|check my|tingnan ang attendance|ipakita ang attendance|oras ng pasok|oras ng uwi)\b/.test(q) ||
-    /\b(saan|nasaan|where)\b.*\b(pumasok|pagpasok|time|attendance)\b/.test(q);
-}
-
-// ============================================================
-// TIME AND DATE FORMATTING
-// ============================================================
+// ======================================================
+// TIME FORMATTING
+// Handles Supabase timestamp and time-only values.
+// ======================================================
 
 function formatTime(value) {
   if (!value) return null;
 
   const s = String(value);
 
-  let date;
-
   if (s.includes("T")) {
-    date = new Date(s);
-  } else {
-    const match = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    const d = new Date(s);
 
-    if (!match) return s;
+    if (Number.isNaN(d.getTime())) {
+      return s;
+    }
 
-    date = new Date();
-    date.setHours(
-      Number(match[1]),
-      Number(match[2]),
-      Number(match[3] || 0),
-      0
-    );
+    return new Intl.DateTimeFormat("en-PH", {
+      timeZone: TIME_ZONE,
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true
+    }).format(d);
   }
 
-  if (Number.isNaN(date.getTime())) return s;
+  const match = s.match(
+    /^(\d{1,2}):(\d{2})(?::(\d{2}))?/
+  );
 
-  return date.toLocaleTimeString("en-PH", {
-    timeZone: TIME_ZONE,
+  if (!match) return s;
+
+  const hour = +match[1];
+  const minute = +match[2];
+  const second = +(match[3] || 0);
+
+  if (
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  ) {
+    return s;
+  }
+
+  const d = new Date(2000, 0, 1);
+
+  d.setHours(hour, minute, second, 0);
+
+  return d.toLocaleTimeString("en-PH", {
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
@@ -404,22 +479,25 @@ function formatTime(value) {
   });
 }
 
+// ======================================================
+// DATE FORMATTING
+// ======================================================
+
 function formatDate(date) {
-  return new Date(`${date}T00:00:00+08:00`).toLocaleDateString(
-    "en-PH",
-    {
-      timeZone: TIME_ZONE,
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric"
-    }
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: TIME_ZONE,
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  }).format(
+    new Date(`${date}T12:00:00+08:00`)
   );
 }
 
-// ============================================================
+// ======================================================
 // SUPABASE AUTHENTICATION
-// ============================================================
+// ======================================================
 
 async function getEmployee(token) {
   const response = await fetch(
@@ -438,12 +516,21 @@ async function getEmployee(token) {
     );
   }
 
-  return response.json();
+  const user = await response.json();
+
+  if (!user || !user.id) {
+    throw new Error(
+      "Invalid employee account."
+    );
+  }
+
+  return user;
 }
 
-// ============================================================
-// SUPABASE ATTENDANCE LOOKUP
-// ============================================================
+// ======================================================
+// SUPABASE ATTENDANCE
+// Only the logged-in employee's record is requested.
+// ======================================================
 
 async function getAttendance(token, userId, date) {
   const params = new URLSearchParams({
@@ -460,10 +547,7 @@ async function getAttendance(token, userId, date) {
     ].join(","),
 
     user_id: `eq.${userId}`,
-
-    // Exact date including exact year.
     attendance_date: `eq.${date}`,
-
     limit: "1"
   });
 
@@ -472,7 +556,8 @@ async function getAttendance(token, userId, date) {
     {
       headers: {
         apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${token}`
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json"
       }
     }
   );
@@ -480,9 +565,14 @@ async function getAttendance(token, userId, date) {
   const body = await response.json();
 
   if (!response.ok) {
+    console.error(
+      "Supabase attendance error:",
+      body
+    );
+
     throw new Error(
       body.message ||
-      "Hindi mabasa ang attendance. Suriin ang Supabase RLS policy."
+      "Hindi mabasa ang attendance. Suriin ang Supabase RLS policy at database columns."
     );
   }
 
@@ -491,138 +581,176 @@ async function getAttendance(token, userId, date) {
     : null;
 }
 
-// ============================================================
-// GPS REVERSE GEOCODING
-// ============================================================
+// ======================================================
+// GPS LOCATION DETECTION
+// latitude and longitude = saved attendance GPS.
+// ======================================================
 
-async function getReadableLocation(latitude, longitude) {
+async function getAttendanceLocation(row) {
   if (
-    latitude === null ||
-    longitude === null ||
-    latitude === undefined ||
-    longitude === undefined
+    !row ||
+    row.latitude == null ||
+    row.longitude == null
   ) {
-    return null;
+    return {
+      name: "No GPS location recorded",
+      mapsUrl: null,
+      coordinates: null
+    };
   }
 
-  const lat = Number(latitude);
-  const lon = Number(longitude);
+  const lat = Number(row.latitude);
+  const lon = Number(row.longitude);
 
   if (
     !Number.isFinite(lat) ||
     !Number.isFinite(lon) ||
-    lat < -90 || lat > 90 ||
-    lon < -180 || lon > 180
+    Math.abs(lat) > 90 ||
+    Math.abs(lon) > 180
   ) {
-    return null;
+    return {
+      name: "Invalid GPS coordinates",
+      mapsUrl: null,
+      coordinates: null
+    };
   }
 
-  const url = new URL(
-    "https://nominatim.openstreetmap.org/reverse"
-  );
+  const mapsUrl =
+    `https://www.google.com/maps?q=${lat},${lon}`;
 
-  url.search = new URLSearchParams({
-    format: "jsonv2",
-    lat: String(lat),
-    lon: String(lon),
-    zoom: "18",
-    addressdetails: "1"
-  }).toString();
+  const coordinates =
+    `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
 
   try {
-    const response = await fetch(url, {
-      headers: {
-        "User-Agent": "EASYSTEM-EsyAttendanceAssistant/1.0",
-        "Accept": "application/json"
-      },
-      signal: AbortSignal.timeout(7000)
+    const params = new URLSearchParams({
+      format: "jsonv2",
+      lat: String(lat),
+      lon: String(lon),
+      zoom: "18",
+      addressdetails: "1"
     });
 
-    if (!response.ok) return null;
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?${params}`,
+      {
+        headers: {
+          "Accept": "application/json",
+          "User-Agent": "EASYSTEM-Attendance/1.0"
+        }
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        "Reverse geocoding unavailable"
+      );
+    }
 
     const data = await response.json();
 
     return {
-      address: data.display_name || null,
-      maps_url:
-        `https://www.google.com/maps?q=${lat},${lon}`,
-      latitude: lat,
-      longitude: lon
+      name: data.display_name || coordinates,
+      mapsUrl,
+      coordinates
     };
 
   } catch (error) {
-    console.error("Location lookup error:", error.message);
+    console.error(
+      "Esy location error:",
+      error.message
+    );
+
     return {
-      address: null,
-      maps_url: `https://www.google.com/maps?q=${lat},${lon}`,
-      latitude: lat,
-      longitude: lon
+      name: coordinates,
+      mapsUrl,
+      coordinates
     };
   }
 }
 
-// ============================================================
+// ======================================================
+// LOCATION RESPONSE
+// ======================================================
+
+function locationText(location) {
+  if (!location) {
+    return "No location information available.";
+  }
+
+  const lines = [
+    `Address: ${location.name}`
+  ];
+
+  if (location.coordinates) {
+    lines.push(
+      `GPS Coordinates: ${location.coordinates}`
+    );
+  }
+
+  if (location.mapsUrl) {
+    lines.push(
+      `Google Maps: ${location.mapsUrl}`
+    );
+  }
+
+  return lines.join("\n");
+}
+
+// ======================================================
 // ATTENDANCE ANSWER GENERATOR
-// ============================================================
+// ======================================================
 
 async function answerFor(date, field, row) {
   const readable = formatDate(date);
 
+  // No record for exact date and exact year.
+
   if (!row) {
-    return `Wala akong nakitang attendance record mo noong ${readable}.
-
-Hinahanap ko ang eksaktong petsang ${date} sa database. Walang nahanap na saved attendance record para sa petsang iyon. 😊`;
-  }
-
-  if (field === "time_in_location") {
-    if (!row.latitude || !row.longitude) {
-      return `May attendance record ka noong ${readable}, pero walang GPS coordinates na naka-save sa Time In mo. Hindi ko matukoy ang eksaktong location dahil walang naitalang coordinates.`;
-    }
-
-    const location = await getReadableLocation(
-      row.latitude,
-      row.longitude
-    );
-
-    const time = formatTime(row.time_in);
-
     return [
-      `Ito ang Time In location mo noong ${readable}:`,
+      `Wala akong nakitang attendance record mo noong ${readable}.`,
       "",
-      `Time In: ${time || "No record"}`,
-      `Location: ${location?.address || "Hindi ma-convert sa address ang GPS coordinates."}`,
+      "Walang saved attendance record para sa eksaktong petsa at taon na hiniling mo.",
       "",
-      `Coordinates: ${row.latitude}, ${row.longitude}`,
-      "",
-      `Google Maps: ${location.maps_url}`
+      "Hindi ako gagamit ng attendance record mula sa ibang taon."
     ].join("\n");
   }
 
-  if (field === "all") {
-    const lines = ORDER.map(key =>
-      `${LABELS[key]}: ${formatTime(row[key]) || "No record"}`
-    );
+  // Get GPS location only when a record exists.
 
-    const completed = ORDER.filter(key => row[key]).length;
+  const location = await getAttendanceLocation(row);
 
-    let locationText = "";
+  // LOCATION ONLY
 
-    if (row.latitude != null && row.longitude != null) {
-      const location = await getReadableLocation(
-        row.latitude,
-        row.longitude
-      );
-
-      locationText = [
+  if (field === "time_in_location") {
+    if (!row.time_in) {
+      return [
+        `May attendance record ka noong ${readable},`,
+        "pero wala kang naitalang Time In.",
         "",
-        "TIME IN LOCATION:",
-        location?.address || "GPS coordinates saved.",
-        `Coordinates: ${row.latitude}, ${row.longitude}`,
-        `Google Maps: ${location.maps_url}`
+        "Walang Time In location na maipapakita."
       ].join("\n");
-    } else {
-      locationText = "\nTime In Location: No GPS record";
     }
+
+    return [
+      `📍 TIME IN LOCATION`,
+      "",
+      `Date: ${readable}`,
+      `Time In: ${formatTime(row.time_in)}`,
+      "",
+      locationText(location)
+    ].join("\n");
+  }
+
+  // FULL ATTENDANCE
+
+  if (field === "all") {
+    const lines = ORDER.map(key => {
+      return `${LABELS[key]}: ${formatTime(row[key]) || "No record"}`;
+    });
+
+    const completed = ORDER.filter(
+      key => row[key] !== null && row[key] !== undefined
+    ).length;
 
     return [
       `Sure! Ito ang attendance record mo noong ${readable}:`,
@@ -630,17 +758,31 @@ Hinahanap ko ang eksaktong petsang ${date} sa database. Walang nahanap na saved 
       ...lines,
       "",
       `Attendance entries recorded: ${completed} out of 6.`,
+      "",
+      "📍 TIME IN LOCATION",
+      locationText(location),
+      "",
       completed === 6
         ? "Complete ang lahat ng attendance entries mo."
-        : "May ilang attendance entries na walang record.",
-      locationText
+        : "May ilang attendance entries na walang record."
     ].join("\n");
   }
 
-  if (field === "lunch" || field === "coffee") {
+  // LUNCH AND COFFEE
+
+  if (
+    field === "lunch" ||
+    field === "coffee"
+  ) {
     const keys = field === "lunch"
-      ? ["lunch_break_out", "lunch_break_in"]
-      : ["coffee_break_out", "coffee_break_in"];
+      ? [
+          "lunch_break_out",
+          "lunch_break_in"
+        ]
+      : [
+          "coffee_break_out",
+          "coffee_break_in"
+        ];
 
     const label = field === "lunch"
       ? "Lunch Break"
@@ -648,187 +790,232 @@ Hinahanap ko ang eksaktong petsang ${date} sa database. Walang nahanap na saved 
 
     return [
       `Ito ang ${label} record mo noong ${readable}:`,
+      "",
       `${LABELS[keys[0]]}: ${formatTime(row[keys[0]]) || "No record"}`,
       `${LABELS[keys[1]]}: ${formatTime(row[keys[1]]) || "No record"}`
     ].join("\n");
   }
 
+  // SPECIFIC ATTENDANCE FIELD
+
   const value = row[field];
 
   if (!value) {
-    return `May attendance record ka noong ${readable}, pero walang naitalang ${LABELS[field]} time.`;
+    return [
+      `May attendance record ka noong ${readable},`,
+      `pero walang naitalang ${LABELS[field]} time.`
+    ].join("\n");
   }
 
-  return `Ang ${LABELS[field]} mo noong ${readable} ay ${formatTime(value)}.`;
+  return [
+    `Ang ${LABELS[field]} mo noong ${readable} ay ${formatTime(value)}.`
+  ].join("\n");
 }
 
-// ============================================================
-// OPENAI NATURAL CONVERSATION
-// ============================================================
+// ======================================================
+// CONVERSATIONAL RESPONSE
+// ======================================================
 
-async function askEsyAI(question, history = []) {
-  if (!OPENAI_API_KEY) {
-    throw new Error(
-      "Hindi pa naka-configure ang OpenAI API key. Idagdag ang OPENAI_API_KEY sa Vercel Environment Variables."
-    );
-  }
+function conversationalResponse(question) {
+  const q = question.toLowerCase()
+    .trim()
+    .replace(/[!?.,]+$/g, "")
+    .replace(/\s+/g, " ");
 
-  const safeHistory = Array.isArray(history)
-    ? history
-        .filter(message =>
-          message &&
-          ["user", "assistant"].includes(message.role) &&
-          typeof message.content === "string"
-        )
-        .slice(-10)
-        .map(message => ({
-          role: message.role,
-          content: message.content.slice(0, 1500)
-        }))
-    : [];
-
-  const input = [
-    ...safeHistory,
+  const patterns = [
     {
-      role: "user",
-      content: question
+      regex: /\b(ang galing mo|galing mo naman|you are amazing|you're amazing|you are great|you're great|you're so smart|ang talino mo|smart ka|astig mo|husay mo)\b/,
+      replies: [
+        "Awww! Thank you! 🥰 Nakakatuwa naman marinig 'yan. Nandito lang ako para tumulong sa iyo!",
+        "Hehe! Thank you so much! 😊 Masaya akong nakakatulong ako sa iyo.",
+        "Wow, thank you! You're making my day! ❤️ Ano pa ang maitutulong ko sa iyo?"
+      ]
+    },
+    {
+      regex: /\b(salamat|thank you|thanks|thank u|maraming salamat)\b/,
+      replies: [
+        "You're very welcome! 😊 Anytime, nandito lang ako.",
+        "Walang anuman! Masaya akong nakatulong sa iyo. ❤️",
+        "My pleasure! May iba ka pa bang gustong itanong?"
+      ]
+    },
+    {
+      regex: /\b(kamusta|kumusta|how are you|how are you doing|kumusta ka)\b/,
+      replies: [
+        "I'm doing great! 😊 Salamat sa pangangamusta. Ikaw, kumusta naman?",
+        "Hello! Okay naman ako at ready akong tumulong. How about you?",
+        "Masaya akong makausap ka! Sana maganda ang araw mo ngayon. ❤️"
+      ]
+    },
+    {
+      regex: /\b(i love you|love kita|mahal kita|lab kita)\b/,
+      replies: [
+        "Awww! That's sweet! ❤️ AI assistant mo lang ako, pero lagi akong ready tumulong sa iyo!",
+        "Hehe! Thank you! Sending you positive vibes! 🥰"
+      ]
+    },
+    {
+      regex: /\b(bored ako|i am bored|im bored|nakakabagot|boring)\b/,
+      replies: [
+        "Oh! Bored ka ba? 😊 Gusto mo bang magkuwentuhan tayo o may gusto kang itanong?",
+        "Let's make your day interesting! Pwede tayong mag-usap tungkol sa kahit anong topic."
+      ]
+    },
+    {
+      regex: /\b(joke|tell me a joke|patawa|patawanin mo ako|may joke ka)\b/,
+      replies: [
+        "Bakit hindi naliligaw ang computer? Kasi lagi siyang may Windows! 😂",
+        "Anong paboritong subject ng computer? E-DUCATION! 😆",
+        "Bakit masipag ang keyboard? Kasi lagi siyang may input! 😂"
+      ]
+    },
+    {
+      regex: /\b(sad ako|malungkot ako|i am sad|im sad|feeling down|nalulungkot ako)\b/,
+      replies: [
+        "I'm sorry na malungkot ang pakiramdam mo. ❤️ Kung gusto mong magkuwento, makikinig ako.",
+        "It's okay to have difficult days. Take a little break and be kind to yourself. Nandito lang ako para makinig."
+      ]
+    },
+    {
+      regex: /\b(good morning|magandang umaga)\b/,
+      replies: [
+        "Good morning! ☀️ Sana maging productive at maganda ang araw mo!",
+        "Magandang umaga! Ready na ba tayo sa panibagong araw?"
+      ]
+    },
+    {
+      regex: /\b(good afternoon|magandang hapon)\b/,
+      replies: [
+        "Good afternoon! 😊 Kumusta ang trabaho mo ngayon?",
+        "Magandang hapon! Sana okay ang takbo ng araw mo."
+      ]
+    },
+    {
+      regex: /\b(good evening|magandang gabi)\b/,
+      replies: [
+        "Good evening! 🌙 Sana naging maayos ang araw mo.",
+        "Magandang gabi! May kailangan ka pa bang tulong?"
+      ]
+    },
+    {
+      regex: /\b(good night|matutulog na ako|tulog na ako|sleep na ako)\b/,
+      replies: [
+        "Good night! 🌙 Have a good rest. See you again!",
+        "Sweet dreams! Pahinga ka nang mabuti. 😊"
+      ]
+    },
+    {
+      regex: /\b(bye|goodbye|paalam|see you|alright bye)\b/,
+      replies: [
+        "Bye! 👋 Ingat ka palagi. Nandito lang ako kapag kailangan mo ako.",
+        "See you again! Have a wonderful day! ❤️"
+      ]
+    },
+    {
+      regex: /\b(hehe|haha|hahaha|lol|😂)\b/,
+      replies: [
+        "Hehe! 😂 Ang saya naman ng usapan natin!",
+        "Haha! 😁 Good vibes lang tayo!"
+      ]
+    },
+    {
+      regex: /\b(sino ka|who are you|what is your name|anong pangalan mo)\b/,
+      replies: [
+        "I'm Esy! Your EASYSTEM AI Assistant. 🤖 I can help you with attendance records and everyday conversations."
+      ]
+    },
+    {
+      regex: /\b(ano ang ginagawa mo|what are you doing|anong ginagawa mo)\b/,
+      replies: [
+        "Nandito lang ako, ready makipag-usap at tumulong sa iyo! 😊 Ikaw, anong ginagawa mo?"
+      ]
+    },
+    {
+      regex: /\b(i am tired|im tired|pagod ako|nakakapagod)\b/,
+      replies: [
+        "Mukhang nakakapagod ang araw mo. Take a short break kung kaya. Don't forget to rest! ❤️",
+        "You deserve a little rest too. Sana magkaroon ka ng time para makapagpahinga."
+      ]
     }
   ];
 
-  const instructions = `
-You are Esy, the friendly AI assistant of EASYSTEM.
+  for (const item of patterns) {
+    if (item.regex.test(q)) {
+      const replies = item.replies;
 
-PERSONALITY:
-- Talk naturally and warmly.
-- Be friendly, cheerful, respectful and approachable.
-- Understand natural conversations.
-- Speak Filipino, English or Taglish based on the user's language.
-- Respond to compliments naturally.
-- Respond to jokes and tell jokes when requested.
-- You may discuss everyday topics.
-- Ask meaningful follow-up questions when appropriate.
-- Understand the context of previous messages.
-- Avoid robotic and repetitive responses.
-- Keep casual replies concise.
-- Use emojis naturally but not excessively.
-
-IMPORTANT:
-The user may talk about work, family, daily experiences,
-technology, hobbies, feelings and other normal subjects.
-
-Do not force every conversation to become an attendance question.
-
-ATTENDANCE SECURITY:
-- You do not have direct access to Supabase in this AI function.
-- Never invent the employee's attendance records.
-- Never invent GPS coordinates or location.
-- Attendance information must come from the attendance
-  lookup function in the application.
-- If asked to check attendance, explain that you can
-  check it through the EASYSTEM attendance feature.
-- Never claim you have accessed a database when you have not.
-
-IDENTITY:
-Your name is Esy.
-You are an AI assistant, not a human.
-You are part of EASYSTEM Attendance System.
-`;
-
-  const response = await fetch(
-    "https://api.openai.com/v1/responses",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${OPENAI_API_KEY}`
-      },
-      body: JSON.stringify({
-        model: OPENAI_MODEL,
-        instructions,
-        input,
-        max_output_tokens: 500
-      }),
-      signal: AbortSignal.timeout(30000)
+      return replies[
+        Math.floor(Math.random() * replies.length)
+      ];
     }
-  );
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    console.error("OpenAI error:", data);
-
-    throw new Error(
-      data.error?.message ||
-      "Hindi muna makasagot si Esy. Please try again."
-    );
   }
 
-  const answer = (data.output || [])
-    .filter(item => item.type === "message")
-    .flatMap(item => item.content || [])
-    .filter(item => item.type === "output_text")
-    .map(item => item.text)
-    .join("\n")
-    .trim();
-
-  if (!answer) {
-    throw new Error(
-      "Walang response na natanggap mula sa Esy AI."
-    );
-  }
-
-  return answer;
+  return null;
 }
 
-// ============================================================
-// HELP MESSAGE
-// ============================================================
+// ======================================================
+// HELP ANSWER
+// ======================================================
 
 function helpAnswer() {
-  return `Hello! I'm Esy, your EASYSTEM assistant. 😊
+  return `Hello! I'm Esy, your EASYSTEM attendance assistant. 😊
 
-You can talk to me naturally or ask:
+You can ask me questions like:
 
-ATTENDANCE:
+📌 ATTENDANCE
 • What is my attendance today?
-• Show my attendance yesterday.
-• Show my attendance on November 1, 2025.
-• Ipakita ang buong attendance ko.
+• Ipakita ang buong attendance ko kahapon.
+• Show my attendance on November 1, 2026.
+• Show my complete attendance.
 
-TIME:
-• What time did I clock in?
-• What time did I clock out yesterday?
+🕒 TIME IN / TIME OUT
+• What time did I clock in yesterday?
+• Anong oras ako pumasok noong November 1?
+• What time did I time out last Monday?
+• May time in na ba ako ngayon?
+
+🍽️ LUNCH BREAK
+• What time did I go to lunch?
 • Anong oras ako nag-LB Out?
 • What time did I return from lunch?
+• Ipakita ang lunch break ko kahapon.
 
-LOCATION:
-• Where did I time in yesterday?
-• Saan ako nag-time in noong December 2, 2026?
-• Show my Time In location.
+☕ COFFEE BREAK
+• What time was my CB Out?
+• Anong oras ako nag-CB In?
+• Ipakita ang coffee break records ko.
 
-CONVERSATION:
-• Kumusta ka, Esy?
-• Ang galing mo naman!
-• May joke ka?
-• Pagod ako sa trabaho.
-• Tell me something interesting.
+📍 ATTENDANCE LOCATION
+• Where did I time in today?
+• Saan ako nag-time in kahapon?
+• Show my time in location on November 1, 2025.
+• Where was I when I clocked in last Monday?
+• Show my attendance with location.
 
-You can speak to me in English, Filipino or Taglish.
+📅 DATE QUESTIONS
+• What was my time in on November 1, 2025?
+• Anong oras ako nag-time out noong 11/01/2025?
+• What was my attendance last Monday?
+• Show my attendance on 2024-11-01.
+
+Just ask me naturally in English, Filipino, or Taglish.
 
 I'm here to help! ❤️`;
 }
 
-// ============================================================
+// ======================================================
 // MAIN VERCEL API
-// ============================================================
+// ======================================================
 
 module.exports = async (req, res) => {
+
   res.setHeader("Cache-Control", "no-store");
 
   res.setHeader(
-    "X-Content-Type-Options",
-    "nosniff"
+    "Content-Type",
+    "application/json; charset=utf-8"
   );
+
+  // POST ONLY
 
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -839,9 +1026,10 @@ module.exports = async (req, res) => {
   }
 
   try {
-    // --------------------------------------------------------
-    // AUTHENTICATION
-    // --------------------------------------------------------
+
+    // ================================================
+    // VERIFY AUTHORIZATION
+    // ================================================
 
     const authorization =
       req.headers.authorization || "";
@@ -856,69 +1044,89 @@ module.exports = async (req, res) => {
       });
     }
 
+    // ================================================
+    // VALIDATE QUESTION
+    // ================================================
+
     const question = String(
       req.body?.question || ""
     ).trim();
 
-    if (!question || question.length > 500) {
+    if (
+      !question ||
+      question.length > 500
+    ) {
       return res.status(400).json({
         error: "Maglagay ng tanong na hanggang 500 characters."
       });
     }
 
-    // Verify logged-in Supabase employee.
+    // ================================================
+    // VERIFY EMPLOYEE SESSION
+    // ================================================
+
     const user = await getEmployee(token);
 
     const q = question.toLowerCase().trim();
 
-    // --------------------------------------------------------
+    // ================================================
     // GREETINGS
-    // --------------------------------------------------------
+    // ================================================
 
     if (
       /^(hi|hello|hey|good morning|good afternoon|good evening|kamusta|kumusta|hello esy|hi esy)[!.? ]*$/i.test(q)
     ) {
       return res.status(200).json({
-        answer: "Hello! 😊 I'm Esy, your EASYSTEM assistant. Kumusta ka today? Ano ang maitutulong ko sa iyo?",
-        type: "conversation"
+        answer: "Hello! 😊 I'm Esy, your EASYSTEM assistant. I can help you check your Time In, Time Out, lunch breaks, coffee breaks, attendance history, and Time In location. What would you like to know?"
       });
     }
 
-    // --------------------------------------------------------
+    // ================================================
     // HELP
-    // --------------------------------------------------------
+    // ================================================
 
     if (
-      /\b(help|what can you do|ano ang kaya mo|paano kita magagamit|sample questions|examples)\b/.test(q)
+      /\b(help|help me|what can you do|ano ang kaya mo|paano kita magagamit|sample questions|examples)\b/.test(q)
     ) {
       return res.status(200).json({
-        answer: helpAnswer(),
-        type: "help"
+        answer: helpAnswer()
       });
     }
 
-    // --------------------------------------------------------
-    // ATTENDANCE ROUTING
-    // --------------------------------------------------------
+    // ================================================
+    // CONVERSATIONAL RESPONSES
+    // ================================================
 
-    const attendanceIntent =
-      isAttendanceQuestion(question);
+    const conversation =
+      conversationalResponse(question);
+
+    if (conversation) {
+      return res.status(200).json({
+        answer: conversation
+      });
+    }
+
+    // ================================================
+    // DETECT EXACT DATE
+    // ================================================
 
     const date = parseDate(question);
+
+    // ================================================
+    // DETECT ATTENDANCE FIELD
+    // ================================================
+
     const field = findField(question);
 
-    if (attendanceIntent) {
+    if (!date) {
+      return res.status(200).json({
+        answer: "Sure! 😊 Anong petsa ang gusto mong tingnan? Halimbawa: kahapon, today, November 1, 2025, o last Monday. Maaari mo ring ilagay ang exact year."
+      });
+    }
 
-      if (!date) {
-        return res.status(200).json({
-          answer: "Sure! 😊 Anong petsa ang gusto mong tingnan? Halimbawa: kahapon, today, November 1, 2025, o last Monday.",
-          type: "attendance"
-        });
-      }
-
-      if (!field) {
-        return res.status(200).json({
-          answer: `Okay! Gusto mong tingnan ang attendance mo noong ${formatDate(date)}.
+    if (!field) {
+      return res.status(200).json({
+        answer: `Okay! Gusto mong tingnan ang attendance mo noong ${formatDate(date)}.
 
 Alin dito ang gusto mong malaman?
 
@@ -929,55 +1137,44 @@ Alin dito ang gusto mong malaman?
 • CB Out
 • CB In
 • Time In Location
-• Buong attendance record`,
-          type: "attendance"
-        });
-      }
-
-      // Only logged-in employee's own records.
-      const row = await getAttendance(
-        token,
-        user.id,
-        date
-      );
-
-      const answer = await answerFor(
-        date,
-        field,
-        row
-      );
-
-      return res.status(200).json({
-        answer,
-        type: "attendance",
-        date
+• Buong attendance record`
       });
     }
 
-    // --------------------------------------------------------
-    // NATURAL AI CONVERSATION
-    // --------------------------------------------------------
+    // ================================================
+    // FETCH EXACT EMPLOYEE ATTENDANCE
+    // ================================================
 
-    const history = req.body?.history || [];
+    const row = await getAttendance(
+      token,
+      user.id,
+      date
+    );
 
-    const answer = await askEsyAI(
-      question,
-      history
+    // ================================================
+    // GENERATE ANSWER
+    // ================================================
+
+    const answer = await answerFor(
+      date,
+      field,
+      row
     );
 
     return res.status(200).json({
-      answer,
-      type: "conversation"
+      answer
     });
 
   } catch (err) {
-    console.error("Esy server error:", err);
 
-    return res.status(
-      err.name === "AbortError" ||
-      err.name === "TimeoutError" ? 504 : 500
-    ).json({
-      error: err.message ||
+    console.error(
+      "Esy error:",
+      err
+    );
+
+    return res.status(500).json({
+      error:
+        err.message ||
         "May nangyaring error sa Esy."
     });
   }
