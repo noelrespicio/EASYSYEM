@@ -1,221 +1,283 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sellout Inventory</title>
+<title>EASYSTEM - Sellout Inventory</title>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
-*{
-  margin:0;
-  padding:0;
-  box-sizing:border-box;
-  font-family:'Segoe UI',sans-serif;
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', sans-serif;
 }
 
-body{
-  background:#f1f5f9;
-  padding:15px;
+body {
+    background: #f1f5f9;
+    padding: 15px;
+    min-height: 100vh;
 }
 
-.container{
-  max-width:700px;
-  margin:auto;
+.container {
+    max-width: 700px;
+    width: 100%;
+    margin: auto;
 }
 
-.header{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  margin-bottom:20px;
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
 }
 
-.header h2{
-  color:#1e3a8a;
+.header h2 {
+    color: #1e3a8a;
+    font-size: 22px;
 }
 
-.back-btn{
-  background:#2563eb;
-  color:#fff;
-  border:none;
-  padding:10px 15px;
-  border-radius:10px;
-  cursor:pointer;
-  font-weight:bold;
+.back-btn {
+    background: #2563eb;
+    color: white;
+    border: none;
+    padding: 10px 15px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: bold;
 }
 
-.card{
-  background:#fff;
-  padding:25px;
-  border-radius:18px;
-  box-shadow:0 8px 20px rgba(0,0,0,.08);
+.card {
+    background: white;
+    padding: 25px;
+    border-radius: 18px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.08);
 }
 
-.card h3{
-  margin-bottom:20px;
-  color:#111827;
+.card h3 {
+    margin-bottom: 20px;
+    color: #111827;
 }
 
-.form-group{
-  margin-bottom:16px;
+.form-group {
+    margin-bottom: 16px;
+    min-width: 0;
 }
 
-label{
-  display:block;
-  margin-bottom:6px;
-  font-size:14px;
-  font-weight:600;
-  color:#374151;
+label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #374151;
 }
 
-input{
-  width:100%;
-  padding:13px;
-  border:1px solid #d1d5db;
-  border-radius:12px;
-  outline:none;
-  font-size:14px;
+input {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    outline: none;
+    font-size: 15px;
+    background: white;
+    min-width: 0;
 }
 
-input:focus{
-  border-color:#2563eb;
+input:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37,99,235,.10);
 }
 
-.row{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:12px;
+.row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
 }
 
-.save-btn{
-  width:100%;
-  padding:14px;
-  border:none;
-  border-radius:12px;
-  background:#059669;
-  color:#fff;
-  font-size:15px;
-  font-weight:bold;
-  cursor:pointer;
-  margin-top:10px;
+.save-btn,
+.records-btn {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 12px;
+    color: white;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 12px;
+    transition: .2s;
 }
 
-.save-btn:hover{
-  background:#047857;
+.save-btn {
+    background: #059669;
 }
 
-.records-btn{
-  width:100%;
-  padding:14px;
-  border:none;
-  border-radius:12px;
-  background:#1e3a8a;
-  color:#fff;
-  font-size:15px;
-  font-weight:bold;
-  cursor:pointer;
-  margin-top:12px;
+.save-btn:hover {
+    background: #047857;
 }
 
-.records-btn:hover{
-  background:#172554;
+.records-btn {
+    background: #1e3a8a;
 }
 
-@media(max-width:600px){
-  .row{
-    grid-template-columns:1fr;
-  }
+.records-btn:hover {
+    background: #172554;
+}
+
+button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.status {
+    display: none;
+    padding: 12px;
+    border-radius: 10px;
+    margin-bottom: 15px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.status.success {
+    display: block;
+    background: #dcfce7;
+    color: #166534;
+}
+
+.status.error {
+    display: block;
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.status.info {
+    display: block;
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+@media(max-width:600px) {
+    body {
+        padding: 12px;
+    }
+
+    .header h2 {
+        font-size: 18px;
+    }
+
+    .card {
+        padding: 18px;
+    }
+
+    .row {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
 }
 </style>
 </head>
+
 <body>
 
 <div class="container">
 
-  <div class="header">
-    <h2>📦 Sellout Inventory</h2>
+    <div class="header">
+        <h2>📦 Sellout Inventory</h2>
 
-    <button class="back-btn"
-      onclick="location.href='dashboard.html'">
-      ← Back
-    </button>
-  </div>
-
-  <div class="card">
-
-    <h3>Add Sellout Item</h3>
-
-    <!-- DATE -->
-    <div class="form-group">
-      <label>Sellout Date</label>
-      <input type="date" id="sellout_date">
+        <button class="back-btn"
+        onclick="location.href='dashboard.html'">
+            ← Back
+        </button>
     </div>
 
-    <!-- MODEL -->
-    <div class="form-group">
-      <label>Model</label>
-      <input type="text"
-        id="model"
-        placeholder="Enter model">
+    <div class="card">
+
+        <h3>Add Sellout Item</h3>
+
+        <div id="status" class="status"></div>
+
+        <form id="selloutForm">
+
+            <div class="form-group">
+                <label for="sellout_date">Sellout Date</label>
+                <input type="date"
+                       id="sellout_date"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label for="model">Model</label>
+                <input type="text"
+                       id="model"
+                       placeholder="Enter model"
+                       maxlength="100"
+                       required>
+            </div>
+
+            <div class="row">
+
+                <div class="form-group">
+                    <label for="sn_in">Serial IN</label>
+                    <input type="text"
+                           id="sn_in"
+                           placeholder="Enter Serial IN"
+                           maxlength="100"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label for="sn_out">Serial OUT</label>
+                    <input type="text"
+                           id="sn_out"
+                           placeholder="Enter Serial OUT"
+                           maxlength="100"
+                           required>
+                </div>
+
+            </div>
+
+            <div class="row">
+
+                <div class="form-group">
+                    <label for="invoice_no">Invoice No.</label>
+                    <input type="text"
+                           id="invoice_no"
+                           placeholder="Invoice number"
+                           maxlength="100"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label for="qty">Quantity</label>
+                    <input type="number"
+                           id="qty"
+                           placeholder="Enter quantity"
+                           min="1"
+                           step="1"
+                           required>
+                </div>
+
+            </div>
+
+            <button type="submit"
+                    class="save-btn"
+                    id="saveBtn"
+                    disabled>
+                💾 Loading...
+            </button>
+
+        </form>
+
+        <button class="records-btn"
+        onclick="location.href='sellout_records.html'">
+            📋 View Sellout Records
+        </button>
+
     </div>
-
-    <!-- SERIALS -->
-    <div class="row">
-
-      <div class="form-group">
-        <label>Serial IN</label>
-        <input type="text"
-          id="sn_in"
-          placeholder="Enter Serial IN">
-      </div>
-
-      <div class="form-group">
-        <label>Serial OUT</label>
-        <input type="text"
-          id="sn_out"
-          placeholder="Enter Serial OUT">
-      </div>
-
-    </div>
-
-    <!-- INVOICE + QTY -->
-    <div class="row">
-
-      <div class="form-group">
-        <label>Invoice No.</label>
-        <input type="text"
-          id="invoice_no"
-          placeholder="Invoice number">
-      </div>
-
-      <div class="form-group">
-        <label>Quantity</label>
-        <input type="number"
-          id="qty"
-          placeholder="0">
-      </div>
-
-    </div>
-
-    <!-- SAVE -->
-    <button class="save-btn"
-      onclick="saveSellout()">
-
-      💾 Save Sellout
-
-    </button>
-
-    <!-- RECORDS -->
-    <button class="records-btn"
-      onclick="location.href='sellout_records.html'">
-
-      📋 View Sellout Records
-
-    </button>
-
-  </div>
 
 </div>
 
@@ -226,99 +288,183 @@ const SUPABASE_URL =
 const SUPABASE_KEY =
 "sb_publishable_Vx0EZwKgcNMQNLpmb6RtKw_wpwZ15Bz";
 
-const supabaseClient =
-supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
+const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
 );
 
-let user;
+let user = null;
 
-/* AUTH */
-(async()=>{
+const form = document.getElementById("selloutForm");
+const saveBtn = document.getElementById("saveBtn");
+const statusBox = document.getElementById("status");
 
-  const { data } =
-    await supabaseClient.auth.getSession();
+/* PHILIPPINE LOCAL DATE */
+function getLocalDate() {
+    const now = new Date();
 
-  if(!data.session){
-    location.href = "login.html";
-    return;
-  }
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
 
-  user = data.session.user;
-
-  // AUTO TODAY DATE
-  document.getElementById("sellout_date").value =
-    new Date().toISOString().split('T')[0];
-
-})();
-
-/* SAVE */
-async function saveSellout(){
-
-  const sellout_date =
-    document.getElementById("sellout_date").value;
-
-  const model =
-    document.getElementById("model").value.trim();
-
-  const sn_in =
-    document.getElementById("sn_in").value.trim();
-
-  const sn_out =
-    document.getElementById("sn_out").value.trim();
-
-  const invoice_no =
-    document.getElementById("invoice_no").value.trim();
-
-  const qty =
-    parseInt(document.getElementById("qty").value);
-
-  if(
-    !sellout_date ||
-    !model ||
-    !sn_in ||
-    !sn_out ||
-    !invoice_no ||
-    !qty
-  ){
-    alert("Please complete all fields");
-    return;
-  }
-
-  const { error } =
-    await supabaseClient
-    .from("sellout_inventory")
-    .insert({
-      user_id:user.id,
-      sellout_date,
-      model,
-      sn_in,
-      sn_out,
-      invoice_no,
-      qty
-    });
-
-  if(error){
-    console.error(error);
-    alert("Failed to save");
-    return;
-  }
-
-  alert("Sellout saved successfully ✅");
-
-  // RESET
-  document.getElementById("model").value = "";
-  document.getElementById("sn_in").value = "";
-  document.getElementById("sn_out").value = "";
-  document.getElementById("invoice_no").value = "";
-  document.getElementById("qty").value = "";
-
-  // AUTO DATE AGAIN
-  document.getElementById("sellout_date").value =
-    new Date().toISOString().split('T')[0];
-
+    return `${year}-${month}-${day}`;
 }
+
+/* STATUS MESSAGE */
+function showStatus(message, type) {
+    statusBox.textContent = message;
+    statusBox.className = "status " + type;
+}
+
+/* INITIALIZE */
+async function initialize() {
+
+    try {
+
+        const { data, error } =
+            await supabaseClient.auth.getSession();
+
+        if (error) throw error;
+
+        if (!data.session) {
+            location.replace("login.html");
+            return;
+        }
+
+        user = data.session.user;
+
+        document.getElementById("sellout_date").value =
+            getLocalDate();
+
+        saveBtn.disabled = false;
+        saveBtn.textContent = "💾 Save Sellout";
+
+    } catch (error) {
+
+        console.error("Initialization error:", error);
+
+        showStatus(
+            "Unable to verify your login. Please login again.",
+            "error"
+        );
+
+        saveBtn.textContent = "Login Required";
+
+    }
+}
+
+/* SAVE SELL OUT */
+form.addEventListener("submit", async function(e) {
+
+    e.preventDefault();
+
+    if (!user) {
+        showStatus("Session expired. Please login again.", "error");
+        location.href = "login.html";
+        return;
+    }
+
+    const sellout_date =
+        document.getElementById("sellout_date").value;
+
+    const model =
+        document.getElementById("model").value.trim();
+
+    const sn_in =
+        document.getElementById("sn_in").value.trim();
+
+    const sn_out =
+        document.getElementById("sn_out").value.trim();
+
+    const invoice_no =
+        document.getElementById("invoice_no").value.trim();
+
+    const qtyValue =
+        document.getElementById("qty").value.trim();
+
+    const qty = Number(qtyValue);
+
+    /* VALIDATION */
+
+    if (
+        !sellout_date ||
+        !model ||
+        !sn_in ||
+        !sn_out ||
+        !invoice_no ||
+        !qtyValue
+    ) {
+        showStatus("Please complete all fields.", "error");
+        return;
+    }
+
+    if (!Number.isInteger(qty) || qty <= 0) {
+        showStatus("Quantity must be a positive whole number.", "error");
+        return;
+    }
+
+    if (sellout_date > getLocalDate()) {
+        showStatus("Sellout date cannot be in the future.", "error");
+        return;
+    }
+
+    /* PREVENT DOUBLE SUBMISSION */
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+
+    showStatus("Saving sellout record...", "info");
+
+    try {
+
+        const { data, error } = await supabaseClient
+            .from("sellout_inventory")
+            .insert({
+                user_id: user.id,
+                sellout_date: sellout_date,
+                model: model,
+                sn_in: sn_in,
+                sn_out: sn_out,
+                invoice_no: invoice_no,
+                qty: qty
+            })
+            .select();
+
+        if (error) throw error;
+
+        showStatus(
+            "Sellout saved successfully! ✅",
+            "success"
+        );
+
+        /* RESET FORM */
+
+        form.reset();
+
+        document.getElementById("sellout_date").value =
+            getLocalDate();
+
+    } catch (error) {
+
+        console.error("Sellout save error:", error);
+
+        showStatus(
+            "Failed to save: " + error.message,
+            "error"
+        );
+
+    } finally {
+
+        saveBtn.disabled = false;
+        saveBtn.textContent = "💾 Save Sellout";
+
+    }
+
+});
+
+/* START */
+initialize();
+
 </script>
 
 </body>
