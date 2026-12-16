@@ -84,7 +84,6 @@ input {
     outline: none;
     font-size: 15px;
     background: white;
-    min-width: 0;
 }
 
 input:focus {
@@ -109,23 +108,14 @@ input:focus {
     font-weight: bold;
     cursor: pointer;
     margin-top: 12px;
-    transition: .2s;
 }
 
 .save-btn {
     background: #059669;
 }
 
-.save-btn:hover {
-    background: #047857;
-}
-
 .records-btn {
     background: #1e3a8a;
-}
-
-.records-btn:hover {
-    background: #172554;
 }
 
 button:disabled {
@@ -135,11 +125,12 @@ button:disabled {
 
 .status {
     display: none;
-    padding: 12px;
+    padding: 13px;
     border-radius: 10px;
-    margin-bottom: 15px;
+    margin-bottom: 16px;
     font-size: 14px;
     overflow-wrap: anywhere;
+    line-height: 1.5;
 }
 
 .status.success {
@@ -204,9 +195,7 @@ button:disabled {
 
             <div class="form-group">
                 <label for="sellout_date">Sellout Date</label>
-                <input type="date"
-                       id="sellout_date"
-                       required>
+                <input type="date" id="sellout_date" required>
             </div>
 
             <div class="form-group">
@@ -267,7 +256,7 @@ button:disabled {
                     class="save-btn"
                     id="saveBtn"
                     disabled>
-                💾 Loading...
+                Checking Login...
             </button>
 
         </form>
@@ -282,6 +271,11 @@ button:disabled {
 </div>
 
 <script>
+
+/* =====================================
+   SUPABASE CONFIGURATION
+===================================== */
+
 const SUPABASE_URL =
 "https://oaorsmayfosxrfahkxgi.supabase.co";
 
@@ -293,14 +287,25 @@ const supabaseClient = window.supabase.createClient(
     SUPABASE_KEY
 );
 
-let user = null;
+
+/* =====================================
+   ELEMENTS
+===================================== */
 
 const form = document.getElementById("selloutForm");
 const saveBtn = document.getElementById("saveBtn");
 const statusBox = document.getElementById("status");
 
-/* PHILIPPINE LOCAL DATE */
+let user = null;
+let saving = false;
+
+
+/* =====================================
+   PHILIPPINE DATE
+===================================== */
+
 function getLocalDate() {
+
     const now = new Date();
 
     const year = now.getFullYear();
@@ -310,13 +315,23 @@ function getLocalDate() {
     return `${year}-${month}-${day}`;
 }
 
-/* STATUS MESSAGE */
+
+/* =====================================
+   STATUS MESSAGE
+===================================== */
+
 function showStatus(message, type) {
+
     statusBox.textContent = message;
     statusBox.className = "status " + type;
+
 }
 
-/* INITIALIZE */
+
+/* =====================================
+   INITIALIZE AUTHENTICATION
+===================================== */
+
 async function initialize() {
 
     try {
@@ -327,8 +342,10 @@ async function initialize() {
         if (error) throw error;
 
         if (!data.session) {
+
             location.replace("login.html");
             return;
+
         }
 
         user = data.session.user;
@@ -341,28 +358,74 @@ async function initialize() {
 
     } catch (error) {
 
-        console.error("Initialization error:", error);
+        console.error("AUTH ERROR:", error);
 
         showStatus(
-            "Unable to verify your login. Please login again.",
+            "Authentication error: " + error.message,
             "error"
         );
 
+        saveBtn.disabled = true;
         saveBtn.textContent = "Login Required";
 
     }
+
 }
 
-/* SAVE SELL OUT */
+
+/* =====================================
+   MONITOR LOGIN SESSION
+===================================== */
+
+supabaseClient.auth.onAuthStateChange(
+    (event, session) => {
+
+        if (event === "SIGNED_OUT" || !session) {
+
+            user = null;
+
+            saveBtn.disabled = true;
+
+            showStatus(
+                "Your session has expired. Please login again.",
+                "error"
+            );
+
+            location.replace("login.html");
+
+        } else if (session.user) {
+
+            user = session.user;
+
+        }
+
+    }
+);
+
+
+/* =====================================
+   SAVE SELLOUT
+===================================== */
+
 form.addEventListener("submit", async function(e) {
 
     e.preventDefault();
 
+    if (saving) return;
+
     if (!user) {
-        showStatus("Session expired. Please login again.", "error");
+
+        showStatus(
+            "You are not logged in. Please login again.",
+            "error"
+        );
+
         location.href = "login.html";
         return;
+
     }
+
+    /* GET FORM VALUES */
 
     const sellout_date =
         document.getElementById("sellout_date").value;
@@ -384,6 +447,7 @@ form.addEventListener("submit", async function(e) {
 
     const qty = Number(qtyValue);
 
+
     /* VALIDATION */
 
     if (
@@ -394,48 +458,113 @@ form.addEventListener("submit", async function(e) {
         !invoice_no ||
         !qtyValue
     ) {
-        showStatus("Please complete all fields.", "error");
+
+        showStatus(
+            "Please complete all fields.",
+            "error"
+        );
+
         return;
+
     }
 
     if (!Number.isInteger(qty) || qty <= 0) {
-        showStatus("Quantity must be a positive whole number.", "error");
+
+        showStatus(
+            "Quantity must be a positive whole number.",
+            "error"
+        );
+
         return;
+
     }
 
     if (sellout_date > getLocalDate()) {
-        showStatus("Sellout date cannot be in the future.", "error");
+
+        showStatus(
+            "Sellout date cannot be in the future.",
+            "error"
+        );
+
         return;
+
     }
 
-    /* PREVENT DOUBLE SUBMISSION */
+
+    /* START SAVING */
+
+    saving = true;
 
     saveBtn.disabled = true;
     saveBtn.textContent = "Saving...";
 
-    showStatus("Saving sellout record...", "info");
+    showStatus(
+        "Saving sellout record to database...",
+        "info"
+    );
+
 
     try {
 
-        const { data, error } = await supabaseClient
-            .from("sellout_inventory")
-            .insert({
-                user_id: user.id,
-                sellout_date: sellout_date,
-                model: model,
-                sn_in: sn_in,
-                sn_out: sn_out,
-                invoice_no: invoice_no,
-                qty: qty
-            })
-            .select();
+        /* VERIFY CURRENT SESSION */
 
-        if (error) throw error;
+        const { data: sessionData, error: sessionError } =
+            await supabaseClient.auth.getSession();
+
+        if (sessionError) throw sessionError;
+
+        if (!sessionData.session) {
+            throw new Error("Your login session has expired.");
+        }
+
+        const currentUser = sessionData.session.user;
+
+        user = currentUser;
+
+
+        /* INSERT INTO SUPABASE */
+
+        const { error } = await supabaseClient
+
+            .from("sellout_inventory")
+
+            .insert({
+
+                user_id: currentUser.id,
+
+                sellout_date: sellout_date,
+
+                model: model,
+
+                sn_in: sn_in,
+
+                sn_out: sn_out,
+
+                invoice_no: invoice_no,
+
+                qty: qty
+
+            });
+
+
+        /* CHECK DATABASE ERROR */
+
+        if (error) {
+
+            console.error("SUPABASE INSERT ERROR:", error);
+
+            throw error;
+
+        }
+
+
+        /* SUCCESS */
 
         showStatus(
-            "Sellout saved successfully! ✅",
+            "✅ Sellout saved successfully!",
             "success"
         );
+
 
         /* RESET FORM */
 
@@ -444,16 +573,33 @@ form.addEventListener("submit", async function(e) {
         document.getElementById("sellout_date").value =
             getLocalDate();
 
+
     } catch (error) {
 
-        console.error("Sellout save error:", error);
+        console.error("SAVE ERROR:", error);
+
+        let message = error.message || "Unknown database error";
+
+        if (error.code) {
+            message += " | Code: " + error.code;
+        }
+
+        if (error.details) {
+            message += " | Details: " + error.details;
+        }
+
+        if (error.hint) {
+            message += " | Hint: " + error.hint;
+        }
 
         showStatus(
-            "Failed to save: " + error.message,
+            "❌ FAILED TO SAVE: " + message,
             "error"
         );
 
     } finally {
+
+        saving = false;
 
         saveBtn.disabled = false;
         saveBtn.textContent = "💾 Save Sellout";
@@ -462,7 +608,11 @@ form.addEventListener("submit", async function(e) {
 
 });
 
-/* START */
+
+/* =====================================
+   START APPLICATION
+===================================== */
+
 initialize();
 
 </script>
